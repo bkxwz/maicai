@@ -9,6 +9,8 @@
 .history
 .svn/
 migrate_working_dir/
+.mimosa/
+.herdr/
 
 # IntelliJ related
 *.iml
@@ -37,7 +39,10 @@ app.*.symbols
 # Obfuscation related
 app.*.map.json
 
-# Android Studio will place build artifacts here
+# Android local config & signing secrets
+android/local.properties
+*.keystore
+*.jks
 /android/app/debug
 /android/app/profile
 /android/app/release

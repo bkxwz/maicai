@@ -1,27 +1,57 @@
+import '../utils/format.dart';
+import 'vegetable.dart';
+
 /// 单笔交易记录
 class Transaction {
-  final String id;          // 唯一ID
-  final String date;        // 日期 2026-03-27
-  final String vegetable;   // 菜品：豆角/菜心/白菜/瓜软/白瓜
-  final double amount;      // 金额
-  final int timestamp;      // 时间戳，用于排序
+  static int _idCounter = 0;
+
+  final String id;        // 唯一ID
+  final String date;      // 日期 yyyy-MM-dd
+  final String vegetable; // 菜品名称
+  final double amount;    // 金额（元）
+  final int timestamp;    // 时间戳（毫秒），用于排序
 
   Transaction({
     String? id,
     required this.date,
     required this.vegetable,
-    required this.amount,
+    required double amount,
     int? timestamp,
-  })  : id = id ?? DateTime.now().millisecondsSinceEpoch.toString(),
-        timestamp = timestamp ?? DateTime.now().millisecondsSinceEpoch;
+  })  : amount = roundAmount(amount),
+        timestamp = timestamp ?? DateTime.now().millisecondsSinceEpoch,
+        id = (id != null && id.isNotEmpty)
+            ? id
+            : _generateId(timestamp ?? DateTime.now().millisecondsSinceEpoch);
+
+  static String _generateId(int ts) {
+    _idCounter = (_idCounter + 1) % 100000;
+    return '${ts}_$_idCounter';
+  }
+
+  Transaction copyWith({
+    String? id,
+    String? date,
+    String? vegetable,
+    double? amount,
+    int? timestamp,
+  }) {
+    return Transaction(
+      id: id ?? this.id,
+      date: date ?? this.date,
+      vegetable: vegetable ?? this.vegetable,
+      amount: amount ?? this.amount,
+      timestamp: timestamp ?? this.timestamp,
+    );
+  }
 
   factory Transaction.fromJson(Map<String, dynamic> json) {
+    final ts = json['timestamp'] as int? ?? 0;
     return Transaction(
-      id: json['id'] as String? ?? DateTime.now().millisecondsSinceEpoch.toString(),
+      id: json['id'] as String?,
       date: json['date'] as String,
       vegetable: json['vegetable'] as String,
       amount: (json['amount'] as num).toDouble(),
-      timestamp: json['timestamp'] as int? ?? 0,
+      timestamp: ts,
     );
   }
 
@@ -39,53 +69,110 @@ class Transaction {
 /// 每日汇总记录
 class DailyRecord {
   final String date;
-  final double doubang;   // 豆角
-  final double caixin;    // 菜心
-  final double baicai;    // 白菜
-  final double guaruan;   // 瓜软
-  final double baigua;    // 白瓜
+  final Map<String, double> amounts;
 
   DailyRecord({
     required this.date,
-    this.doubang = 0,
-    this.caixin = 0,
-    this.baicai = 0,
-    this.guaruan = 0,
-    this.baigua = 0,
-  });
+    Map<String, double>? amounts,
+    double? doubang,
+    double? caixin,
+    double? baicai,
+    double? guaruan,
+    double? baigua,
+  }) : amounts = Map.unmodifiable({
+          for (final v in VegetableConfig.all)
+            v.name: roundAmount(
+              amounts?[v.name] ??
+                  _legacyParam(
+                    v.name,
+                    doubang: doubang,
+                    caixin: caixin,
+                    baicai: baicai,
+                    guaruan: guaruan,
+                    baigua: baigua,
+                  ),
+            ),
+        });
 
-  double get total => doubang + caixin + baicai + guaruan + baigua;
+  static double _legacyParam(
+    String name, {
+    double? doubang,
+    double? caixin,
+    double? baicai,
+    double? guaruan,
+    double? baigua,
+  }) {
+    switch (name) {
+      case '豆角':
+        return doubang ?? 0;
+      case '菜心':
+        return caixin ?? 0;
+      case '白菜':
+        return baicai ?? 0;
+      case '瓜软':
+        return guaruan ?? 0;
+      case '白瓜':
+        return baigua ?? 0;
+      default:
+        return 0;
+    }
+  }
+
+  double get doubang => amounts['豆角'] ?? 0;
+  double get caixin => amounts['菜心'] ?? 0;
+  double get baicai => amounts['白菜'] ?? 0;
+  double get guaruan => amounts['瓜软'] ?? 0;
+  double get baigua => amounts['白瓜'] ?? 0;
+
+  double get total {
+    var cents = 0;
+    for (final v in amounts.values) {
+      cents += amountToCents(v);
+    }
+    return centsToAmount(cents);
+  }
+
+  double getVegetableAmount(String vegetable) => amounts[vegetable] ?? 0;
+
+  DailyRecord copyWith({
+    String? date,
+    Map<String, double>? amounts,
+  }) {
+    return DailyRecord(
+      date: date ?? this.date,
+      amounts: amounts ?? this.amounts,
+    );
+  }
 
   factory DailyRecord.fromJson(Map<String, dynamic> json) {
+    final map = <String, double>{};
+    final rawAmounts = json['amounts'];
+    if (rawAmounts is Map) {
+      for (final entry in rawAmounts.entries) {
+        final key = entry.key.toString();
+        final value = entry.value;
+        if (value is num) {
+          map[key] = value.toDouble();
+        }
+      }
+    }
+    for (final v in VegetableConfig.all) {
+      if (!map.containsKey(v.name)) {
+        final legacyVal = json[v.legacyField];
+        map[v.name] = (legacyVal is num) ? legacyVal.toDouble() : 0;
+      }
+    }
     return DailyRecord(
       date: json['date'] as String,
-      doubang: (json['doubang'] as num?)?.toDouble() ?? 0,
-      caixin: (json['caixin'] as num?)?.toDouble() ?? 0,
-      baicai: (json['baicai'] as num?)?.toDouble() ?? 0,
-      guaruan: (json['guaruan'] as num?)?.toDouble() ?? 0,
-      baigua: (json['baigua'] as num?)?.toDouble() ?? 0,
+      amounts: map,
     );
   }
 
   Map<String, dynamic> toJson() {
     return {
       'date': date,
-      'doubang': doubang,
-      'caixin': caixin,
-      'baicai': baicai,
-      'guaruan': guaruan,
-      'baigua': baigua,
+      for (final v in VegetableConfig.all) v.legacyField: getVegetableAmount(v.name),
+      'amounts': amounts,
     };
-  }
-
-  double getVegetableAmount(String vegetable) {
-    switch (vegetable) {
-      case '豆角': return doubang;
-      case '菜心': return caixin;
-      case '白菜': return baicai;
-      case '瓜软': return guaruan;
-      case '白瓜': return baigua;
-      default: return 0;
-    }
   }
 }

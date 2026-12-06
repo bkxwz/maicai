@@ -1,209 +1,233 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/record.dart';
+import '../models/vegetable.dart';
+import '../utils/format.dart';
+
+/// 导入结果统计
+class ImportResult {
+  final int importedCount;
+  final int skippedDuplicateCount;
+  final int skippedInvalidCount;
+
+  const ImportResult({
+    required this.importedCount,
+    required this.skippedDuplicateCount,
+    required this.skippedInvalidCount,
+  });
+}
 
 class StorageService {
-  static const String _recordsKey = 'vegetable_records';
   static const String _transactionsKey = 'vegetable_transactions';
 
-  // ==================== 交易记录（新） ====================
-  
-  /// 获取所有交易记录
+  /// 内存缓存，避免每次读写都全量反序列化
+  static List<Transaction>? _cache;
+
+  /// 清空内存缓存（主要用于测试或重置）
+  static void clearCache() {
+    _cache = null;
+  }
+
+  /// 获取所有交易记录（按时间倒序）
   static Future<List<Transaction>> getAllTransactions() async {
+    if (_cache != null) {
+      return List<Transaction>.from(_cache!);
+    }
+
     final prefs = await SharedPreferences.getInstance();
     final jsonList = prefs.getStringList(_transactionsKey) ?? [];
-    return jsonList
-        .map((json) => Transaction.fromJson(jsonDecode(json)))
-        .toList()
-      ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    final transactions = <Transaction>[];
+
+    for (final raw in jsonList) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map<String, dynamic>) {
+          final t = Transaction.fromJson(decoded);
+          if (isValidDateKey(t.date) && t.amount > 0) {
+            transactions.add(t);
+          }
+        }
+      } catch (_) {
+        // 单条数据损坏时跳过，防止整个列表无法打开
+      }
+    }
+
+    transactions.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    _cache = transactions;
+    return List<Transaction>.from(transactions);
   }
 
   /// 添加交易记录
   static Future<void> addTransaction(Transaction transaction) async {
-    final prefs = await SharedPreferences.getInstance();
     final transactions = await getAllTransactions();
     transactions.add(transaction);
     await _saveTransactions(transactions);
   }
 
+  /// 更新已有交易记录
+  static Future<bool> updateTransaction(Transaction updated) async {
+    final transactions = await getAllTransactions();
+    final index = transactions.indexWhere((t) => t.id == updated.id);
+    if (index == -1) return false;
+    transactions[index] = updated;
+    await _saveTransactions(transactions);
+    return true;
+  }
+
   /// 删除交易记录
   static Future<void> deleteTransaction(String id) async {
-    final prefs = await SharedPreferences.getInstance();
     final transactions = await getAllTransactions();
     transactions.removeWhere((t) => t.id == id);
     await _saveTransactions(transactions);
   }
 
-  /// 获取某天某菜品的交易记录
-  static Future<List<Transaction>> getTransactionsByDateAndVegetable(
-    String date,
-    String vegetable,
-  ) async {
-    final transactions = await getAllTransactions();
-    return transactions
-        .where((t) => t.date == date && t.vegetable == vegetable)
-        .toList()
-      ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
-  }
-
   /// 获取某天的所有交易记录
   static Future<List<Transaction>> getTransactionsByDate(String date) async {
     final transactions = await getAllTransactions();
-    return transactions
-        .where((t) => t.date == date)
-        .toList()
-      ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    return transactions.where((t) => t.date == date).toList();
   }
 
-  /// 获取某菜品在时间范围内的交易记录
+  /// 获取某菜品在时间范围内的交易记录（包含起止日期）
   static Future<List<Transaction>> getTransactionsByVegetableAndRange(
     String vegetable,
     DateTime start,
     DateTime end,
   ) async {
     final transactions = await getAllTransactions();
-    final startStr = _formatDate(start);
-    final endStr = _formatDate(end);
+    final startStr = formatDateKey(start);
+    final endStr = formatDateKey(end);
     return transactions
-        .where((t) => 
-            t.vegetable == vegetable &&
-            t.date.compareTo(startStr) >= 0 && 
-            t.date.compareTo(endStr) <= 0)
-        .toList()
-      ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+        .where(
+          (t) =>
+              t.vegetable == vegetable &&
+              t.date.compareTo(startStr) >= 0 &&
+              t.date.compareTo(endStr) <= 0,
+        )
+        .toList();
   }
 
   static Future<void> _saveTransactions(List<Transaction> transactions) async {
+    transactions.sort((a, b) => b.timestamp.compareTo(a.timestamp));
     final prefs = await SharedPreferences.getInstance();
     final jsonList = transactions.map((t) => jsonEncode(t.toJson())).toList();
     await prefs.setStringList(_transactionsKey, jsonList);
+    _cache = List<Transaction>.from(transactions);
   }
 
-  /// 从JSON导入交易记录
-  static Future<int> importFromJson(List<dynamic> jsonList) async {
-    final prefs = await SharedPreferences.getInstance();
+  static String _fingerprint(Transaction t) =>
+      '${t.date}|${t.vegetable}|${amountToCents(t.amount)}|${t.timestamp}';
+
+  /// 从 JSON 列表导入交易记录（带格式校验与去重）
+  static Future<ImportResult> importFromJson(List<dynamic> jsonList) async {
     final transactions = await getAllTransactions();
-    int count = 0;
+    final existingIds = transactions.map((t) => t.id).toSet();
+    final existingFingerprints = transactions.map(_fingerprint).toSet();
+
+    var importedCount = 0;
+    var skippedDuplicateCount = 0;
+    var skippedInvalidCount = 0;
     final baseTimestamp = DateTime.now().millisecondsSinceEpoch;
-    
-    for (var item in jsonList) {
-      try {
-        final ts = item['timestamp'] as int? ?? baseTimestamp + count;
-        final transaction = Transaction(
-          id: '${ts}_$count',
-          date: item['date'] as String,
-          vegetable: item['vegetable'] as String,
-          amount: (item['amount'] as num).toDouble(),
-          timestamp: ts,
-        );
-        transactions.add(transaction);
-        count++;
-      } catch (e) {
-        // 跳过格式错误的记录
+
+    for (var i = 0; i < jsonList.length; i++) {
+      final item = jsonList[i];
+      if (item is! Map) {
+        skippedInvalidCount++;
         continue;
       }
-    }
-    
-    final jsonListStr = transactions.map((t) => jsonEncode(t.toJson())).toList();
-    await prefs.setStringList(_transactionsKey, jsonListStr);
-    return count;
-  }
 
-  // ==================== 日汇总记录（兼容旧版） ====================
+      final date = item['date'];
+      final vegetable = item['vegetable'];
+      final rawAmount = item['amount'];
+      final rawTs = item['timestamp'];
+      final rawId = item['id'];
 
-  static Future<List<DailyRecord>> getAllRecords() async {
-    // 从交易记录生成日汇总
-    final transactions = await getAllTransactions();
-    final Map<String, DailyRecord> dailyMap = {};
-    
-    for (var t in transactions) {
-      final existing = dailyMap[t.date];
-      double doubang = existing?.doubang ?? 0;
-      double caixin = existing?.caixin ?? 0;
-      double baicai = existing?.baicai ?? 0;
-      double guaruan = existing?.guaruan ?? 0;
-      double baigua = existing?.baigua ?? 0;
-      
-      switch (t.vegetable) {
-        case '豆角': doubang += t.amount; break;
-        case '菜心': caixin += t.amount; break;
-        case '白菜': baicai += t.amount; break;
-        case '瓜软': guaruan += t.amount; break;
-        case '白瓜': baigua += t.amount; break;
+      if (date is! String ||
+          !isValidDateKey(date) ||
+          vegetable is! String ||
+          !VegetableConfig.isValidName(vegetable) ||
+          rawAmount is! num ||
+          rawAmount.isNaN ||
+          rawAmount.isInfinite ||
+          rawAmount <= 0) {
+        skippedInvalidCount++;
+        continue;
       }
-      
-      dailyMap[t.date] = DailyRecord(
-        date: t.date,
-        doubang: doubang,
-        caixin: caixin,
-        baicai: baicai,
-        guaruan: guaruan,
-        baigua: baigua,
+
+      final ts = rawTs is int ? rawTs : baseTimestamp + i;
+      final candidateId =
+          (rawId is String && rawId.trim().isNotEmpty) ? rawId.trim() : null;
+
+      final transaction = Transaction(
+        id: candidateId,
+        date: date,
+        vegetable: vegetable,
+        amount: rawAmount.toDouble(),
+        timestamp: ts,
       );
-    }
-    
-    return dailyMap.values.toList()
-      ..sort((a, b) => b.date.compareTo(a.date));
-  }
 
-  static Future<DailyRecord?> getRecordByDate(String date) async {
-    final transactions = await getTransactionsByDate(date);
-    if (transactions.isEmpty) return null;
-    
-    double doubang = 0, caixin = 0, baicai = 0, guaruan = 0, baigua = 0;
-    for (var t in transactions) {
-      switch (t.vegetable) {
-        case '豆角': doubang += t.amount; break;
-        case '菜心': caixin += t.amount; break;
-        case '白菜': baicai += t.amount; break;
-        case '瓜软': guaruan += t.amount; break;
-        case '白瓜': baigua += t.amount; break;
+      final fp = _fingerprint(transaction);
+      if ((candidateId != null && existingIds.contains(candidateId)) ||
+          existingFingerprints.contains(fp)) {
+        skippedDuplicateCount++;
+        continue;
       }
+
+      transactions.add(transaction);
+      existingIds.add(transaction.id);
+      existingFingerprints.add(fp);
+      importedCount++;
     }
-    
-    return DailyRecord(
-      date: date, 
-      doubang: doubang, 
-      caixin: caixin, 
-      baicai: baicai,
-      guaruan: guaruan,
-      baigua: baigua,
+
+    if (importedCount > 0) {
+      await _saveTransactions(transactions);
+    }
+
+    return ImportResult(
+      importedCount: importedCount,
+      skippedDuplicateCount: skippedDuplicateCount,
+      skippedInvalidCount: skippedInvalidCount,
     );
   }
 
-  static Future<void> saveRecord(DailyRecord record) {
-    // 保留兼容，但实际使用addTransaction
-    return Future.value();
-  }
+  /// 获取所有日汇总记录（按日期倒序）
+  static Future<List<DailyRecord>> getAllRecords() async {
+    final transactions = await getAllTransactions();
+    final dailyCentsMap = <String, Map<String, int>>{};
 
-  static Future<List<DailyRecord>> getRecordsByDateRange(
-    DateTime start,
-    DateTime end,
-  ) async {
-    final records = await getAllRecords();
-    final startStr = _formatDate(start);
-    final endStr = _formatDate(end);
-    
-    return records.where((r) {
-      return r.date.compareTo(startStr) >= 0 && r.date.compareTo(endStr) <= 0;
-    }).toList()
-      ..sort((a, b) => a.date.compareTo(b.date));
-  }
-
-  static Future<double> getVegetableTotal(
-    String vegetable,
-    DateTime start,
-    DateTime end,
-  ) async {
-    final records = await getRecordsByDateRange(start, end);
-    double total = 0;
-    for (var record in records) {
-      total += record.getVegetableAmount(vegetable);
+    for (final t in transactions) {
+      final dayMap = dailyCentsMap.putIfAbsent(t.date, () => <String, int>{});
+      dayMap[t.vegetable] = (dayMap[t.vegetable] ?? 0) + amountToCents(t.amount);
     }
-    return total;
+
+    final records = dailyCentsMap.entries.map((entry) {
+      return DailyRecord(
+        date: entry.key,
+        amounts: {
+          for (final kv in entry.value.entries) kv.key: centsToAmount(kv.value),
+        },
+      );
+    }).toList()
+      ..sort((a, b) => b.date.compareTo(a.date));
+
+    return records;
   }
 
-  static String _formatDate(DateTime date) {
-    return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+  /// 按日期获取日汇总记录
+  static Future<DailyRecord?> getRecordByDate(String date) async {
+    final transactions = await getTransactionsByDate(date);
+    if (transactions.isEmpty) return null;
+
+    final centsMap = <String, int>{};
+    for (final t in transactions) {
+      centsMap[t.vegetable] =
+          (centsMap[t.vegetable] ?? 0) + amountToCents(t.amount);
+    }
+
+    return DailyRecord(
+      date: date,
+      amounts: {
+        for (final kv in centsMap.entries) kv.key: centsToAmount(kv.value),
+      },
+    );
   }
 }

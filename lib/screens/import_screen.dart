@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
 import 'dart:convert';
-import '../models/record.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../services/storage_service.dart';
 
 class ImportScreen extends StatefulWidget {
@@ -13,6 +13,7 @@ class ImportScreen extends StatefulWidget {
 class _ImportScreenState extends State<ImportScreen> {
   final TextEditingController _textController = TextEditingController();
   String _status = '';
+  bool _isSuccess = false;
   bool _isLoading = false;
 
   @override
@@ -22,37 +23,90 @@ class _ImportScreenState extends State<ImportScreen> {
   }
 
   Future<void> _importFromJson(String jsonStr) async {
+    final trimmed = jsonStr.trim();
+    if (trimmed.isEmpty) {
+      setState(() {
+        _isSuccess = false;
+        _status = '✗ 内容为空，请先复制或粘贴备份数据';
+      });
+      return;
+    }
+
     setState(() {
       _isLoading = true;
       _status = '正在导入...';
     });
 
     try {
-      final List<dynamic> jsonList = jsonDecode(jsonStr);
-      final count = await StorageService.importFromJson(jsonList);
-      
+      final decoded = jsonDecode(trimmed);
+      if (decoded is! List) {
+        throw const FormatException('数据必须是 JSON 数组格式');
+      }
+
+      final result = await StorageService.importFromJson(decoded);
+      if (!mounted) return;
+
+      final parts = <String>['新增 ${result.importedCount} 条'];
+      if (result.skippedDuplicateCount > 0) {
+        parts.add('跳过重复 ${result.skippedDuplicateCount} 条');
+      }
+      if (result.skippedInvalidCount > 0) {
+        parts.add('忽略无效 ${result.skippedInvalidCount} 条');
+      }
+
       setState(() {
-        _status = '✓ 成功导入 $count 条记录！';
         _isLoading = false;
+        _isSuccess = result.importedCount > 0 || result.skippedDuplicateCount > 0;
+        _status = _isSuccess
+            ? '✓ 导入完成：${parts.join('，')}'
+            : '✗ 没有可导入的有效记录（${parts.join('，')}）';
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
-        _status = '✗ 导入失败：JSON格式错误\n$e';
         _isLoading = false;
+        _isSuccess = false;
+        _status = '✗ 导入失败：JSON 格式错误\n$e';
+      });
+    }
+  }
+
+  Future<void> _importFromClipboard() async {
+    try {
+      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      final text = data?.text ?? '';
+      if (text.trim().isEmpty) {
+        if (!mounted) return;
+        setState(() {
+          _isSuccess = false;
+          _status = '✗ 剪贴板为空，请先在旧设备点击“复制备份文本”';
+        });
+        return;
+      }
+      await _importFromJson(text);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isSuccess = false;
+        _status = '✗ 无法读取剪贴板，请使用下方“手动粘贴导入”';
       });
     }
   }
 
   void _showPasteDialog() {
+    _textController.clear();
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('粘贴JSON数据', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        title: const Text(
+          '粘贴 JSON 数据',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+        ),
         content: TextField(
           controller: _textController,
           maxLines: 10,
           decoration: const InputDecoration(
-            hintText: '在此粘贴JSON数据...',
+            hintText: '在此粘贴备份的 JSON 数据...',
             border: OutlineInputBorder(),
           ),
         ),
@@ -63,10 +117,9 @@ class _ImportScreenState extends State<ImportScreen> {
           ),
           TextButton(
             onPressed: () {
+              final text = _textController.text;
               Navigator.pop(context);
-              if (_textController.text.isNotEmpty) {
-                _importFromJson(_textController.text);
-              }
+              _importFromJson(text);
             },
             style: TextButton.styleFrom(foregroundColor: Colors.green),
             child: const Text('导入', style: TextStyle(fontSize: 16)),
@@ -77,28 +130,32 @@ class _ImportScreenState extends State<ImportScreen> {
   }
 
   void _showSampleFormat() {
-    final sample = jsonEncode([
+    final nowTs = DateTime.now().millisecondsSinceEpoch;
+    final sample = [
       {
         'date': '2026-03-27',
         'vegetable': '豆角',
         'amount': 12.5,
-        'timestamp': DateTime.now().millisecondsSinceEpoch
+        'timestamp': nowTs,
       },
       {
         'date': '2026-03-27',
         'vegetable': '菜心',
-        'amount': 8.0,
-        'timestamp': DateTime.now().millisecondsSinceEpoch + 1
-      }
-    ]);
-    
+        'amount': 8,
+        'timestamp': nowTs + 1,
+      },
+    ];
+
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('JSON格式示例', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        title: const Text(
+          'JSON 格式示例',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+        ),
         content: SingleChildScrollView(
           child: Text(
-            const JsonEncoder.withIndent('  ').convert(jsonDecode(sample)),
+            const JsonEncoder.withIndent('  ').convert(sample),
             style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
           ),
         ),
@@ -116,7 +173,10 @@ class _ImportScreenState extends State<ImportScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('导入数据', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 22)),
+        title: const Text(
+          '导入数据',
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 22),
+        ),
         centerTitle: true,
         backgroundColor: Colors.green,
         foregroundColor: Colors.white,
@@ -132,16 +192,16 @@ class _ImportScreenState extends State<ImportScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              '支持导入之前导出的JSON格式数据',
+              '支持自动去重与格式校验，重复导入不会造成数据翻倍',
               style: TextStyle(fontSize: 14, color: Colors.grey.shade600),
             ),
-            const SizedBox(height: 30),
-            
-            // 粘贴JSON按钮
+            const SizedBox(height: 24),
+
+            // 一键读取剪贴板导入
             ElevatedButton.icon(
-              onPressed: _showPasteDialog,
-              icon: const Icon(Icons.content_paste, size: 28),
-              label: const Text('粘贴JSON数据', style: TextStyle(fontSize: 18)),
+              onPressed: _isLoading ? null : _importFromClipboard,
+              icon: const Icon(Icons.assignment_returned, size: 26),
+              label: const Text('一键从剪贴板导入', style: TextStyle(fontSize: 18)),
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.green,
                 foregroundColor: Colors.white,
@@ -151,25 +211,36 @@ class _ImportScreenState extends State<ImportScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 16),
-            
-            // 查看格式示例
+            const SizedBox(height: 14),
+
+            // 手动粘贴 JSON
             OutlinedButton.icon(
-              onPressed: _showSampleFormat,
-              icon: const Icon(Icons.help_outline, size: 24),
-              label: const Text('查看JSON格式示例', style: TextStyle(fontSize: 16)),
+              onPressed: _isLoading ? null : _showPasteDialog,
+              icon: const Icon(Icons.content_paste, size: 24),
+              label: const Text('手动粘贴 JSON 导入', style: TextStyle(fontSize: 16)),
               style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.green,
-                side: const BorderSide(color: Colors.green),
+                foregroundColor: Colors.green.shade700,
+                side: const BorderSide(color: Colors.green, width: 1.5),
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
               ),
             ),
-            
-            const SizedBox(height: 30),
-            
+            const SizedBox(height: 14),
+
+            // 查看格式示例
+            TextButton.icon(
+              onPressed: _showSampleFormat,
+              icon: const Icon(Icons.help_outline, size: 20),
+              label: const Text('查看 JSON 格式示例', style: TextStyle(fontSize: 15)),
+              style: TextButton.styleFrom(
+                foregroundColor: Colors.grey.shade700,
+              ),
+            ),
+
+            const SizedBox(height: 24),
+
             // 状态显示
             if (_isLoading)
               const Center(child: CircularProgressIndicator())
@@ -177,25 +248,26 @@ class _ImportScreenState extends State<ImportScreen> {
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: _status.startsWith('✓') ? Colors.green.shade50 : Colors.red.shade50,
+                  color: _isSuccess ? Colors.green.shade50 : Colors.red.shade50,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: _status.startsWith('✓') ? Colors.green : Colors.red,
+                    color: _isSuccess ? Colors.green : Colors.red,
                   ),
                 ),
                 child: Text(
                   _status,
                   style: TextStyle(
                     fontSize: 16,
-                    color: _status.startsWith('✓') ? Colors.green.shade700 : Colors.red.shade700,
+                    color: _isSuccess
+                        ? Colors.green.shade800
+                        : Colors.red.shade700,
                   ),
                   textAlign: TextAlign.center,
                 ),
               ),
-            
+
             const Spacer(),
-            
-            // 提示
+
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
@@ -208,7 +280,7 @@ class _ImportScreenState extends State<ImportScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      '提示：从"分享"功能导出的数据可以直接粘贴导入',
+                      '提示：在旧手机点“备份”→“复制备份文本”发到微信，新手机复制后再点“一键从剪贴板导入”即可。',
                       style: TextStyle(fontSize: 13, color: Colors.blue.shade700),
                     ),
                   ),
