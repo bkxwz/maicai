@@ -37,12 +37,16 @@ jobs:
         run: flutter test
 
       - name: Decode keystore
-        if: github.event_name != 'pull_request' && secrets.KEYSTORE_BASE64 != ''
+        if: github.event_name != 'pull_request'
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
-          mkdir -p android/app
-          echo "$KEYSTORE_BASE64" | base64 -d > android/app/guacaibao.keystore
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            mkdir -p android/app
+            echo "$KEYSTORE_BASE64" | base64 -d > android/app/guacaibao.keystore
+          else
+            echo "KEYSTORE_BASE64 not set, falling back to debug signing"
+          fi
 
       - name: Set signing environment
         if: github.event_name != 'pull_request'
