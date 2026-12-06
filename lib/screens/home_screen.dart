@@ -253,6 +253,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _navigateToDetail(String vegetable) async {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     await Navigator.push(
       context,
       MaterialPageRoute(
@@ -263,6 +264,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _navigateToHistory() async {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     await Navigator.push(
       context,
       MaterialPageRoute(builder: (context) => const HistoryScreen()),
@@ -271,6 +273,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _navigateToImport() async {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     await Navigator.push(
       context,
       MaterialPageRoute(builder: (context) => const ImportScreen()),
@@ -790,8 +793,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           child: Row(
             children: [
               Container(
-                width: 44,
-                height: 44,
+                width: 38,
+                height: 38,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   border: Border.all(
@@ -805,14 +808,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     alignment: Alignment.center,
                     child: Image.asset(
                       veg.assetPath,
-                      width: 40,
-                      height: 40,
+                      width: 34,
+                      height: 34,
                       fit: BoxFit.cover,
                     ),
                   ),
                 ),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 5),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -833,21 +836,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     const SizedBox(height: 2),
                     Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
+                        horizontal: 5,
                         vertical: 2,
                       ),
                       decoration: BoxDecoration(
                         color: isSelected ? Colors.green : Colors.grey.shade100,
                         borderRadius: BorderRadius.circular(6),
                       ),
-                      child: Text(
-                        '${formatAmount(amount)}元',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w900,
-                          color: isSelected ? Colors.white : Colors.black87,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          '${formatAmount(amount)}元',
+                          maxLines: 1,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w900,
+                            color: isSelected ? Colors.white : Colors.black87,
+                          ),
                         ),
                       ),
                     ),
