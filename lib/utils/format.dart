@@ -46,3 +46,80 @@ bool isValidDateKey(String dateStr) {
   final parsed = DateTime(year, month, day);
   return parsed.year == year && parsed.month == month && parsed.day == day;
 }
+
+const _cnDigits = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+
+String _sectionToChinese(int num, {required bool isTopSection}) {
+  if (num == 0) return '';
+  final units = ['', '十', '百', '千'];
+  final buffer = StringBuffer();
+  var zeroPending = false;
+  var n = num;
+  final digits = <int>[];
+  while (n > 0) {
+    digits.add(n % 10);
+    n ~/= 10;
+  }
+
+  for (var i = digits.length - 1; i >= 0; i--) {
+    final d = digits[i];
+    if (d == 0) {
+      zeroPending = true;
+    } else {
+      if (zeroPending && buffer.isNotEmpty) {
+        buffer.write('零');
+      }
+      zeroPending = false;
+      // 10~19 在最高段读作「十」「十八」而非「一十八」
+      if (isTopSection && i == 1 && digits.length == 2 && d == 1) {
+        buffer.write('十');
+      } else {
+        buffer.write(_cnDigits[d]);
+        buffer.write(units[i]);
+      }
+    }
+  }
+  return buffer.toString();
+}
+
+String _intToChinese(int value) {
+  if (value <= 0) return '零';
+  final wan = value ~/ 10000;
+  final rest = value % 10000;
+  final buffer = StringBuffer();
+  if (wan > 0) {
+    buffer.write(_sectionToChinese(wan, isTopSection: true));
+    buffer.write('万');
+    if (rest > 0 && rest < 1000) {
+      buffer.write('零');
+    }
+  }
+  if (rest > 0) {
+    buffer.write(_sectionToChinese(rest, isTopSection: wan == 0));
+  }
+  return buffer.toString();
+}
+
+/// 将金额转换为自然中文语音文本，如 18 -> "十八元"、25.8 -> "二十五点八元"
+String amountToChineseSpeech(double amount) {
+  final rounded = roundAmount(amount);
+  if (rounded <= 0) return '零元';
+
+  final formatted = formatAmount(rounded);
+  final parts = formatted.split('.');
+  final intPart = int.tryParse(parts[0]) ?? 0;
+  final intSpeech = _intToChinese(intPart);
+
+  if (parts.length == 1) {
+    return '$intSpeech元';
+  }
+
+  final decBuffer = StringBuffer();
+  for (final ch in parts[1].split('')) {
+    final digit = int.tryParse(ch);
+    if (digit != null) {
+      decBuffer.write(_cnDigits[digit]);
+    }
+  }
+  return '$intSpeech点${decBuffer.toString()}元';
+}

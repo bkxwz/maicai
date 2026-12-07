@@ -1,7 +1,7 @@
 name: li_cal
 description: 瓜菜宝 - 专为老人设计的卖菜记账应用
 publish_to: 'none'
-version: 2.0.9+20009
+version: 2.2.0+20200
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -16,6 +16,8 @@ dependencies:
   lunar: ^1.6.0
   share_plus: ^7.2.1
   path_provider: ^2.1.2
+  flutter_tts: ^4.0.2
+  image_picker: ^1.1.2
 
 dev_dependencies:
   flutter_test:

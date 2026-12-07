@@ -38,4 +38,21 @@ void main() {
       expect(isValidDateKey('invalid'), isFalse);
     });
   });
+
+  group('amountToChineseSpeech', () {
+    test('converts common amounts to natural spoken Chinese', () {
+      expect(amountToChineseSpeech(0), '零元');
+      expect(amountToChineseSpeech(5), '五元');
+      expect(amountToChineseSpeech(10), '十元');
+      expect(amountToChineseSpeech(18), '十八元');
+      expect(amountToChineseSpeech(26), '二十六元');
+      expect(amountToChineseSpeech(100), '一百元');
+      expect(amountToChineseSpeech(105), '一百零五元');
+      expect(amountToChineseSpeech(110), '一百一十元');
+      expect(amountToChineseSpeech(25.8), '二十五点八元');
+      expect(amountToChineseSpeech(12.05), '十二点零五元');
+      expect(amountToChineseSpeech(0.5), '零点五元');
+      expect(amountToChineseSpeech(10000), '一万元');
+    });
+  });
 }
