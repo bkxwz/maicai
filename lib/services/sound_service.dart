@@ -27,6 +27,14 @@ class SoundService {
     } catch (_) {}
   }
 
+  /// 删除反馈 - 轻微震动 + 轻触音效
+  static Future<void> playDelete() async {
+    try {
+      await HapticFeedback.lightImpact();
+      await SystemSound.play(SystemSoundType.click);
+    } catch (_) {}
+  }
+
   /// 错误提示音 - 强烈震动区分
   static Future<void> playError() async {
     try {

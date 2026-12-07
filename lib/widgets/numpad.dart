@@ -1,119 +1,132 @@
 import 'package:flutter/material.dart';
 
 class NumPad extends StatelessWidget {
-  final Function(String) onKeyTap;
+  final ValueChanged<String> onKeyTap;
+  final VoidCallback onBackspace;
   final VoidCallback onClear;
   final VoidCallback onConfirm;
-  final String currentValue;
+  final bool isSubmitting;
 
   const NumPad({
     super.key,
     required this.onKeyTap,
+    required this.onBackspace,
     required this.onClear,
     required this.onConfirm,
-    required this.currentValue,
+    this.isSubmitting = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              _buildKey('1'),
-              _buildKey('2'),
-              _buildKey('3'),
-            ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const verticalPadding = 8.0;
+        const rowSpacing = 6.0;
+        final availableHeight =
+            constraints.maxHeight - verticalPadding * 2 - rowSpacing * 4;
+        final buttonHeight = availableHeight.isFinite
+            ? (availableHeight / 5).clamp(40.0, 62.0)
+            : 54.0;
+        final numberFontSize = (buttonHeight * 0.56).clamp(22.0, 34.0);
+        final actionFontSize = (buttonHeight * 0.38).clamp(16.0, 22.0);
+
+        return Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: verticalPadding,
           ),
-          const SizedBox(height: 6),
-          Row(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.end,
             children: [
-              _buildKey('4'),
-              _buildKey('5'),
-              _buildKey('6'),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              _buildKey('7'),
-              _buildKey('8'),
-              _buildKey('9'),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              _buildActionKey('清除', Colors.orange, onClear),
-              _buildKey('0'),
-              _buildKey('.'),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: Material(
-                    color: Colors.green,
-                    borderRadius: BorderRadius.circular(14),
-                    elevation: 3,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(14),
-                      onTap: onConfirm,
-                      child: Container(
-                        height: 56,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: const Center(
-                          child: Text(
-                            '确认',
-                            style: TextStyle(
-                              fontSize: 24,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
+              Row(
+                children: [
+                  _buildKey('1', buttonHeight, numberFontSize),
+                  _buildKey('2', buttonHeight, numberFontSize),
+                  _buildKey('3', buttonHeight, numberFontSize),
+                ],
+              ),
+              const SizedBox(height: rowSpacing),
+              Row(
+                children: [
+                  _buildKey('4', buttonHeight, numberFontSize),
+                  _buildKey('5', buttonHeight, numberFontSize),
+                  _buildKey('6', buttonHeight, numberFontSize),
+                ],
+              ),
+              const SizedBox(height: rowSpacing),
+              Row(
+                children: [
+                  _buildKey('7', buttonHeight, numberFontSize),
+                  _buildKey('8', buttonHeight, numberFontSize),
+                  _buildKey('9', buttonHeight, numberFontSize),
+                ],
+              ),
+              const SizedBox(height: rowSpacing),
+              Row(
+                children: [
+                  _buildActionKey(
+                    label: '退格',
+                    icon: Icons.backspace_outlined,
+                    color: Colors.orange.shade600,
+                    height: buttonHeight,
+                    fontSize: actionFontSize,
+                    onTap: onBackspace,
+                    onLongPress: onClear,
                   ),
-                ),
+                  _buildKey('0', buttonHeight, numberFontSize),
+                  _buildKey('.', buttonHeight, numberFontSize),
+                ],
+              ),
+              const SizedBox(height: rowSpacing),
+              Row(
+                children: [
+                  _buildActionKey(
+                    label: '清零',
+                    color: Colors.grey.shade600,
+                    height: buttonHeight,
+                    fontSize: actionFontSize,
+                    onTap: onClear,
+                    flex: 1,
+                  ),
+                  _buildActionKey(
+                    label: isSubmitting ? '保存中...' : '确认记账',
+                    color: isSubmitting ? Colors.green.shade300 : Colors.green,
+                    height: buttonHeight,
+                    fontSize: actionFontSize + 2,
+                    onTap: isSubmitting ? null : onConfirm,
+                    flex: 2,
+                  ),
+                ],
               ),
             ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
-  Widget _buildKey(String number) {
+  Widget _buildKey(String number, double height, double fontSize) {
     return Expanded(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
         child: Material(
           color: Colors.white,
           borderRadius: BorderRadius.circular(14),
-          elevation: 3,
+          elevation: 2,
           child: InkWell(
             borderRadius: BorderRadius.circular(14),
             onTap: () => onKeyTap(number),
             child: Container(
-              height: 56,
+              height: height,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: Colors.grey.shade300, width: 2),
+                border: Border.all(color: Colors.grey.shade300, width: 1.5),
               ),
               child: Center(
                 child: Text(
                   number == '.' ? '．' : number,
                   style: TextStyle(
-                    fontSize: number == '.' ? 32 : 34,
+                    fontSize: fontSize,
                     fontWeight: FontWeight.w900,
                     color: Colors.black87,
                   ),
@@ -126,30 +139,48 @@ class NumPad extends StatelessWidget {
     );
   }
 
-  Widget _buildActionKey(String label, Color color, VoidCallback onTap) {
+  Widget _buildActionKey({
+    required String label,
+    required Color color,
+    required double height,
+    required double fontSize,
+    VoidCallback? onTap,
+    VoidCallback? onLongPress,
+    IconData? icon,
+    int flex = 1,
+  }) {
     return Expanded(
+      flex: flex,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
         child: Material(
           color: color,
           borderRadius: BorderRadius.circular(14),
-          elevation: 3,
+          elevation: 2,
           child: InkWell(
             borderRadius: BorderRadius.circular(14),
             onTap: onTap,
-            child: Container(
-              height: 56,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-              ),
+            onLongPress: onLongPress,
+            child: SizedBox(
+              height: height,
               child: Center(
-                child: Text(
-                  label,
-                  style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
-                  ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (icon != null) ...[
+                      Icon(icon, color: Colors.white, size: fontSize),
+                      const SizedBox(width: 4),
+                    ],
+                    Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: fontSize,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),

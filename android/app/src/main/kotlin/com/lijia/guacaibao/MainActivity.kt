@@ -1,4 +1,4 @@
-package com.example.li_cal
+package com.lijia.guacaibao
 
 import io.flutter.embedding.android.FlutterActivity
 

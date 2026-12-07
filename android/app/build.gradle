@@ -11,17 +11,17 @@ if (flutterRoot == null) {
     throw new GradleException("Flutter SDK not found. Define location with flutter.sdk in the local.properties file.")
 }
 
-def flutterVersionCode = localProperties.getProperty('versionCode')
+def flutterVersionCode = localProperties.getProperty('flutter.versionCode')
 if (flutterVersionCode == null) {
-    flutterVersionCode = localProperties.getProperty('flutter.versionCode')
+    flutterVersionCode = localProperties.getProperty('versionCode')
 }
 if (flutterVersionCode == null) {
     flutterVersionCode = '1'
 }
 
-def flutterVersionName = localProperties.getProperty('versionName')
+def flutterVersionName = localProperties.getProperty('flutter.versionName')
 if (flutterVersionName == null) {
-    flutterVersionName = localProperties.getProperty('flutter.versionName')
+    flutterVersionName = localProperties.getProperty('versionName')
 }
 if (flutterVersionName == null) {
     flutterVersionName = '1.0'
@@ -32,7 +32,7 @@ apply plugin: 'kotlin-android'
 apply from: "$flutterRoot/packages/flutter_tools/gradle/flutter.gradle"
 
 android {
-    namespace "com.example.li_cal"
+    namespace "com.lijia.guacaibao"
     compileSdk 34
 
     compileOptions {
@@ -55,25 +55,23 @@ android {
         versionCode flutterVersionCode.toInteger()
         versionName flutterVersionName
     }
-    
+
     signingConfigs {
         release {
-            storeFile file("${projectDir}/guacaibao.keystore")
-            storePassword System.getenv("KEYSTORE_PASSWORD") ?: "android"
-            keyAlias System.getenv("KEY_ALIAS") ?: "guacaibao"
-            keyPassword System.getenv("KEY_PASSWORD") ?: "android"
-        }
-        debug {
-            storeFile file("${projectDir}/guacaibao.keystore")
-            storePassword System.getenv("KEYSTORE_PASSWORD") ?: "android"
-            keyAlias System.getenv("KEY_ALIAS") ?: "guacaibao"
-            keyPassword System.getenv("KEY_PASSWORD") ?: "android"
+            def keystoreFile = file("${projectDir}/guacaibao.keystore")
+            if (keystoreFile.exists()) {
+                storeFile keystoreFile
+                storePassword System.getenv("KEYSTORE_PASSWORD") ?: "android"
+                keyAlias System.getenv("KEY_ALIAS") ?: "guacaibao"
+                keyPassword System.getenv("KEY_PASSWORD") ?: "android"
+            }
         }
     }
-    
+
     buildTypes {
         release {
-            signingConfig signingConfigs.release
+            def keystoreFile = file("${projectDir}/guacaibao.keystore")
+            signingConfig keystoreFile.exists() ? signingConfigs.release : signingConfigs.debug
         }
     }
 }
