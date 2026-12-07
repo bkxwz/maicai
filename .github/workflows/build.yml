@@ -83,22 +83,47 @@ jobs:
           APK_RELEASE="build/app/outputs/flutter-apk/guacaibao-${TAG}-release.apk"
           cp "$APK_SRC" "$APK_RELEASE"
           APK_MD5=$(md5sum "$APK_RELEASE" | awk '{print $1}')
+          APK_SIZE=$(stat -c%s "$APK_RELEASE")
+          APK_FILENAME="guacaibao-${TAG}-release.apk"
+          APK_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${APK_FILENAME}"
 
           NOTES_FILE="release_notes.txt"
           printf '%s\n' \
             "瓜菜宝 ${TAG} 正式版发布" \
             "" \
-            "- 支持应用内检测 GitHub 新版本 APK" \
+            "- 支持应用内检测 GitHub 新版本 APK（国内直连加速）" \
             "- 支持下载进度展示、后台升级与多线路重试" \
             "- 自动校验安装包并调起系统安装" \
             "" \
             "MD5: ${APK_MD5}" > "$NOTES_FILE"
 
+          MANIFEST_FILE="build/app/outputs/flutter-apk/version.json"
+          python3 - "$TAG" "$APK_FILENAME" "$APK_URL" "$APK_SIZE" "$NOTES_FILE" "$MANIFEST_FILE" <<'PY'
+          import json, sys, datetime
+          tag, name, url, size, notes_path, out_path = sys.argv[1:7]
+          with open(notes_path, 'r', encoding='utf-8') as f:
+              body = f.read()
+          data = {
+              'tag_name': tag,
+              'body': body,
+              'published_at': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
+              'assets': [
+                  {
+                      'name': name,
+                      'size': int(size),
+                      'browser_download_url': url,
+                  }
+              ],
+          }
+          with open(out_path, 'w', encoding='utf-8') as f:
+              json.dump(data, f, ensure_ascii=False, indent=2)
+          PY
+
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release edit "$TAG" --title "瓜菜宝 ${TAG}" --notes-file "$NOTES_FILE"
-            gh release upload "$TAG" "$APK_RELEASE" --clobber
+            gh release upload "$TAG" "$APK_RELEASE" "$MANIFEST_FILE" --clobber
           else
-            gh release create "$TAG" "$APK_RELEASE" \
+            gh release create "$TAG" "$APK_RELEASE" "$MANIFEST_FILE" \
               --title "瓜菜宝 ${TAG}" \
               --notes-file "$NOTES_FILE"
           fi

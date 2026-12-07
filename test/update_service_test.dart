@@ -89,9 +89,13 @@ void main() {
         UpdateService.buildDownloadUrl(origin, 1),
         'https://ghfast.top/$origin',
       );
-      expect(UpdateService.buildDownloadUrl(origin, 2), origin);
+      expect(
+        UpdateService.buildDownloadUrl(origin, 2),
+        'https://cdn.gh-proxy.com/$origin',
+      );
+      expect(UpdateService.buildDownloadUrl(origin, 3), origin);
       expect(UpdateService.mirrorLabel(0), '加速线路 1');
-      expect(UpdateService.mirrorLabel(2), 'GitHub 直连');
+      expect(UpdateService.mirrorLabel(3), 'GitHub 直连');
     });
   });
 
