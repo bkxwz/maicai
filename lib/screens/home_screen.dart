@@ -29,6 +29,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   String _lastTodayKey = formatDateKey(DateTime.now());
   List<VegetableInfo> _vegetables = [];
   Map<String, VegetableInfo> _vegetableMap = {};
+  Map<String, int> _dayCounts = {};
   DailyRecord? _dayRecord;
   bool _isLoading = true;
   bool _isSaving = false;
@@ -102,11 +103,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final allVegetables = await VegetableService.getVegetables();
     final visibleVegetables = allVegetables.where((v) => !v.hidden).toList();
     final dateKey = formatDateKey(_activeDate);
+    final dayTxs = await StorageService.getTransactionsByDate(dateKey);
     final record = await StorageService.getRecordByDate(dateKey);
+
+    final counts = <String, int>{};
+    for (final t in dayTxs) {
+      counts[t.vegetable] = (counts[t.vegetable] ?? 0) + 1;
+    }
+
     if (!mounted) return;
     setState(() {
       _vegetables = visibleVegetables;
       _vegetableMap = {for (final v in allVegetables) v.name: v};
+      _dayCounts = counts;
       if (_selectedVegetable.isNotEmpty &&
           !visibleVegetables.any((v) => v.name == _selectedVegetable)) {
         _selectedVegetable = '';
@@ -544,7 +553,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget _buildEmptySlot() {
     return Expanded(
       child: Container(
-        height: 58,
+        height: 70,
         margin: const EdgeInsets.symmetric(horizontal: 3),
         decoration: BoxDecoration(
           color: Colors.grey.shade200.withOpacity(0.45),
@@ -925,6 +934,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Widget _buildVegetableCard(VegetableInfo veg) {
     final amount = _getVegetableAmount(veg.name);
+    final count = _dayCounts[veg.name] ?? 0;
+    final hasAmount = amount > 0;
     final isSelected = _selectedVegetable == veg.name;
 
     return Expanded(
@@ -933,9 +944,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         onLongPress: () => _navigateToDetail(veg.name),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 150),
-          height: 58,
+          height: 70,
           margin: const EdgeInsets.symmetric(horizontal: 3),
-          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
+          padding: const EdgeInsets.fromLTRB(6, 5, 6, 5),
           decoration: BoxDecoration(
             color: isSelected ? Colors.green.shade50 : Colors.white,
             borderRadius: BorderRadius.circular(12),
@@ -953,57 +964,88 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
             ],
           ),
-          child: Row(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              VegetableAvatar(
-                vegetable: veg,
-                size: 38,
-                borderColor: isSelected ? Colors.green : Colors.grey.shade300,
-                borderWidth: 2,
-              ),
-              const SizedBox(width: 5),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
+              // 上半行：小图标 + 菜名 + 多笔数小标（≥2笔才显示）
+              Row(
+                children: [
+                  VegetableAvatar(
+                    vegetable: veg,
+                    size: 26,
+                    borderColor:
+                        isSelected ? Colors.green : Colors.grey.shade300,
+                    borderWidth: 1.5,
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
                       veg.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 15,
+                        fontSize: 14,
                         fontWeight: FontWeight.bold,
                         color: isSelected
                             ? Colors.green.shade800
                             : Colors.black87,
                       ),
                     ),
-                    const SizedBox(height: 2),
+                  ),
+                  if (count >= 2)
                     Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 5,
-                        vertical: 2,
+                        horizontal: 4,
+                        vertical: 1,
                       ),
                       decoration: BoxDecoration(
-                        color: isSelected ? Colors.green : Colors.grey.shade100,
+                        color: isSelected
+                            ? Colors.green.shade100
+                            : Colors.orange.shade50,
                         borderRadius: BorderRadius.circular(6),
                       ),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          '${formatAmount(amount)}元',
-                          maxLines: 1,
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w900,
-                            color: isSelected ? Colors.white : Colors.black87,
-                          ),
+                      child: Text(
+                        '$count笔',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          color: isSelected
+                              ? Colors.green.shade800
+                              : Colors.orange.shade800,
                         ),
                       ),
                     ),
-                  ],
+                ],
+              ),
+              // 下半行：占满整张卡片宽度的大号统一金额
+              Container(
+                width: double.infinity,
+                height: 28,
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? Colors.green
+                      : (hasAmount
+                          ? Colors.green.shade50
+                          : Colors.grey.shade100),
+                  borderRadius: BorderRadius.circular(7),
+                ),
+                alignment: Alignment.center,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '${formatAmount(amount)}元',
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w900,
+                      color: isSelected
+                          ? Colors.white
+                          : (hasAmount
+                              ? Colors.green.shade800
+                              : Colors.grey.shade600),
+                    ),
+                  ),
                 ),
               ),
             ],
