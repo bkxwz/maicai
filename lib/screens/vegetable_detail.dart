@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/record.dart';
 import '../models/vegetable.dart';
+import '../services/sound_service.dart';
 import '../services/storage_service.dart';
 import '../utils/format.dart';
 import '../utils/lunar_helper.dart';
@@ -258,6 +259,7 @@ class _VegetableDetailScreenState extends State<VegetableDetailScreen> {
   }
 
   Future<void> _deleteTransaction(Transaction transaction) async {
+    SoundService.playDelete();
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -284,6 +286,7 @@ class _VegetableDetailScreenState extends State<VegetableDetailScreen> {
     );
 
     if (confirmed == true) {
+      SoundService.playDelete();
       await StorageService.deleteTransaction(transaction.id);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

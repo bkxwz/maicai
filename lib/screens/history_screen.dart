@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/record.dart';
 import '../models/vegetable.dart';
 import '../services/export_service.dart';
+import '../services/sound_service.dart';
 import '../services/storage_service.dart';
 import '../utils/format.dart';
 import '../utils/lunar_helper.dart';
@@ -158,6 +159,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                                     color: Colors.red.shade400,
                                   ),
                                   onPressed: () async {
+                                    SoundService.playDelete();
                                     await StorageService.deleteTransaction(
                                       t.id,
                                     );

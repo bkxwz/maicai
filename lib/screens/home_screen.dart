@@ -455,6 +455,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                     color: Colors.red.shade400,
                                   ),
                                   onPressed: () async {
+                                    SoundService.playDelete();
                                     await StorageService.deleteTransaction(
                                       t.id,
                                     );
