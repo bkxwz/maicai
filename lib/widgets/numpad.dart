@@ -67,7 +67,7 @@ class NumPad extends StatelessWidget {
                   _buildActionKey(
                     label: '退格',
                     icon: Icons.backspace_outlined,
-                    color: Colors.orange.shade600,
+                    color: Colors.amber.shade700,
                     height: buttonHeight,
                     fontSize: actionFontSize,
                     onTap: onBackspace,
@@ -82,7 +82,8 @@ class NumPad extends StatelessWidget {
                 children: [
                   _buildActionKey(
                     label: '清零',
-                    color: Colors.grey.shade600,
+                    icon: Icons.delete_sweep_rounded,
+                    color: Colors.red.shade600,
                     height: buttonHeight,
                     fontSize: actionFontSize,
                     onTap: onClear,

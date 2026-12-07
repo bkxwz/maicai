@@ -1,4 +1,7 @@
 import 'dart:convert';
+import 'dart:io';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/storage_service.dart';
@@ -27,7 +30,7 @@ class _ImportScreenState extends State<ImportScreen> {
     if (trimmed.isEmpty) {
       setState(() {
         _isSuccess = false;
-        _status = '✗ 内容为空，请先复制或粘贴备份数据';
+        _status = '✗ 内容为空，请先复制、选择文件或粘贴备份数据';
       });
       return;
     }
@@ -87,11 +90,43 @@ class _ImportScreenState extends State<ImportScreen> {
         return;
       }
       await _importFromJson(text);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isSuccess = false;
+        _status = '✗ 无法读取剪贴板，请使用“选择文件”或“手动粘贴”';
+      });
+    }
+  }
+
+  Future<void> _importFromFile() async {
+    try {
+      final picked = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const ['json', 'txt'],
+        withData: true,
+      );
+      if (picked == null || picked.files.isEmpty) return;
+
+      final file = picked.files.first;
+      String content;
+      if (file.bytes != null) {
+        content = utf8.decode(file.bytes!, allowMalformed: true);
+      } else if (!kIsWeb && file.path != null) {
+        content = await File(file.path!).readAsString(encoding: utf8);
+      } else {
+        throw Exception('无法读取所选文件内容');
+      }
+      // 去除可能存在的 UTF-8 BOM
+      if (content.startsWith('\uFEFF')) {
+        content = content.substring(1);
+      }
+      await _importFromJson(content);
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _isSuccess = false;
-        _status = '✗ 无法读取剪贴板，请使用下方“手动粘贴导入”';
+        _status = '✗ 读取文件失败：$e';
       });
     }
   }
@@ -195,12 +230,12 @@ class _ImportScreenState extends State<ImportScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              '支持自动去重与格式校验，重复导入不会造成数据翻倍',
+              '支持自动去重、格式校验与新菜品自动识别',
               style: TextStyle(fontSize: 14, color: Colors.grey.shade600),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 22),
 
-            // 一键读取剪贴板导入
+            // 方式 1：一键读取剪贴板
             ElevatedButton.icon(
               onPressed: _isLoading ? null : _importFromClipboard,
               icon: const Icon(Icons.assignment_returned, size: 26),
@@ -208,29 +243,45 @@ class _ImportScreenState extends State<ImportScreen> {
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.green,
                 foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 18),
+                padding: const EdgeInsets.symmetric(vertical: 17),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
               ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
 
-            // 手动粘贴 JSON
+            // 方式 2：从文件选择导入
+            ElevatedButton.icon(
+              onPressed: _isLoading ? null : _importFromFile,
+              icon: const Icon(Icons.folder_open_rounded, size: 26),
+              label: const Text('选择 JSON 文件导入', style: TextStyle(fontSize: 18)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.blue.shade600,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 17),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            // 方式 3：手动粘贴 JSON
             OutlinedButton.icon(
               onPressed: _isLoading ? null : _showPasteDialog,
-              icon: const Icon(Icons.content_paste, size: 24),
+              icon: const Icon(Icons.content_paste, size: 22),
               label: const Text('手动粘贴 JSON 导入', style: TextStyle(fontSize: 16)),
               style: OutlinedButton.styleFrom(
                 foregroundColor: Colors.green.shade700,
                 side: const BorderSide(color: Colors.green, width: 1.5),
-                padding: const EdgeInsets.symmetric(vertical: 16),
+                padding: const EdgeInsets.symmetric(vertical: 15),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
               ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
 
             // 查看格式示例
             TextButton.icon(
@@ -242,7 +293,7 @@ class _ImportScreenState extends State<ImportScreen> {
               ),
             ),
 
-            const SizedBox(height: 24),
+            const SizedBox(height: 18),
 
             // 状态显示
             if (_isLoading)
@@ -283,7 +334,7 @@ class _ImportScreenState extends State<ImportScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      '提示：在旧手机点“备份”→“复制备份文本”发到微信，新手机复制后再点“一键从剪贴板导入”即可。',
+                      '提示：微信里收到的 .json 备份文件可直接用“选择 JSON 文件导入”，文本备份可直接“一键从剪贴板导入”。',
                       style: TextStyle(fontSize: 13, color: Colors.blue.shade700),
                     ),
                   ),

@@ -40,6 +40,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
   List<_VegetableStat> _vegetableStats = [];
   double _periodTotal = 0;
   int _periodTxCount = 0;
+  String _dateRangeLabel = '';
 
   @override
   void initState() {
@@ -64,22 +65,36 @@ class _HistoryScreenState extends State<HistoryScreen> {
     _recomputeForPeriod();
   }
 
+  String _formatShortDate(DateTime date, {required bool showYear}) {
+    if (showYear) {
+      return '${date.year}年${date.month}月${date.day}日';
+    }
+    return '${date.month}月${date.day}日';
+  }
+
   void _recomputeForPeriod() {
     final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
     String? startKey;
+    DateTime? rangeStart;
+
     switch (_period) {
       case _IncomePeriod.thisMonth:
-        startKey = formatDateKey(DateTime(now.year, now.month, 1));
+        rangeStart = DateTime(now.year, now.month, 1);
+        startKey = formatDateKey(rangeStart);
         break;
       case _IncomePeriod.thisWeek:
         // 本周一至今天
-        final monday = now.subtract(Duration(days: now.weekday - 1));
-        startKey = formatDateKey(DateTime(monday.year, monday.month, monday.day));
+        final monday = today.subtract(Duration(days: today.weekday - 1));
+        rangeStart = monday;
+        startKey = formatDateKey(rangeStart);
         break;
       case _IncomePeriod.thisYear:
-        startKey = formatDateKey(DateTime(now.year, 1, 1));
+        rangeStart = DateTime(now.year, 1, 1);
+        startKey = formatDateKey(rangeStart);
         break;
       case _IncomePeriod.all:
+        rangeStart = null;
         startKey = null;
         break;
     }
@@ -127,11 +142,27 @@ class _HistoryScreenState extends State<HistoryScreen> {
     }).toList()
       ..sort((a, b) => b.date.compareTo(a.date));
 
+    String rangeLabel;
+    if (rangeStart != null) {
+      final showYear =
+          _period == _IncomePeriod.thisYear || rangeStart.year != today.year;
+      rangeLabel =
+          '${_formatShortDate(rangeStart, showYear: showYear)} 至 ${_formatShortDate(today, showYear: showYear)}';
+    } else if (records.isNotEmpty) {
+      final earliest = DateTime.parse(records.last.date);
+      final latest = DateTime.parse(records.first.date);
+      rangeLabel =
+          '${_formatShortDate(earliest, showYear: true)} 至 ${_formatShortDate(latest, showYear: true)}';
+    } else {
+      rangeLabel = '全部历史记录';
+    }
+
     setState(() {
       _periodTotal = centsToAmount(totalCents);
       _periodTxCount = filteredTx.length;
       _vegetableStats = stats;
       _filteredRecords = records;
+      _dateRangeLabel = rangeLabel;
       _isLoading = false;
     });
   }
@@ -366,32 +397,72 @@ class _HistoryScreenState extends State<HistoryScreen> {
               _buildPeriodTab('全部', _IncomePeriod.all),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
             decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(30),
+              color: Colors.white.withOpacity(0.18),
+              borderRadius: BorderRadius.circular(12),
             ),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                '${formatAmount(_periodTotal)} 元',
-                style: const TextStyle(
-                  fontSize: 38,
-                  fontWeight: FontWeight.w900,
-                  color: Colors.green,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.date_range_rounded,
+                  size: 16,
+                  color: Colors.white,
                 ),
-              ),
+                const SizedBox(width: 6),
+                Text(
+                  _dateRangeLabel,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 8),
-          Text(
-            '共 ${_filteredRecords.length} 天 · $_periodTxCount 笔',
-            style: const TextStyle(
-              fontSize: 15,
-              color: Colors.white,
-              fontWeight: FontWeight.w500,
+          const SizedBox(height: 12),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+            decoration: BoxDecoration(
+              color: Colors.amber.shade300,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: Colors.white, width: 2.5),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.18),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Column(
+              children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '${formatAmount(_periodTotal)} 元',
+                    style: TextStyle(
+                      fontSize: 42,
+                      fontWeight: FontWeight.w900,
+                      color: Colors.brown.shade900,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '共 ${_filteredRecords.length} 天 · $_periodTxCount 笔收入',
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: Colors.brown.shade800,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
             ),
           ),
         ],

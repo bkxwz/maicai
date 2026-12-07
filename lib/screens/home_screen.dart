@@ -332,79 +332,159 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       builder: (sheetContext) {
         return SafeArea(
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 8),
+                const Center(
                   child: Text(
                     '数据备份与导入',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                    style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
                   ),
                 ),
-                const Divider(),
-                ListTile(
-                  leading: const Icon(Icons.copy, color: Colors.green),
-                  title: const Text('复制备份文本（推荐）', style: TextStyle(fontSize: 16)),
-                  subtitle: const Text('复制后可发微信保存，或在新手机一键导入'),
-                  onTap: () async {
-                    Navigator.pop(sheetContext);
-                    try {
-                      final count = await ExportService.copyJsonToClipboard();
-                      if (!mounted) return;
-                      _showFloatingNotice(message: '已复制 $count 条记录到剪贴板');
-                    } catch (e) {
-                      if (!mounted) return;
-                      _showFloatingNotice(
-                        message: '备份失败：$e',
-                        isWarning: true,
-                      );
-                    }
-                  },
+                const SizedBox(height: 14),
+                // 区块 1：备份导出
+                Row(
+                  children: [
+                    Icon(Icons.upload_rounded,
+                        color: Colors.green.shade700, size: 18),
+                    const SizedBox(width: 6),
+                    Text(
+                      '备份导出（保存到别处）',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.green.shade800,
+                      ),
+                    ),
+                  ],
                 ),
-                ListTile(
-                  leading: const Icon(Icons.share, color: Colors.green),
-                  title: const Text('分享备份文件（JSON）', style: TextStyle(fontSize: 16)),
-                  subtitle: const Text('发送完整数据文件给家人或存档'),
-                  onTap: () async {
-                    Navigator.pop(sheetContext);
-                    try {
-                      await ExportService.shareJson();
-                    } catch (e) {
-                      if (!mounted) return;
-                      _showFloatingNotice(
-                        message: '分享失败：$e',
-                        isWarning: true,
-                      );
-                    }
-                  },
+                const SizedBox(height: 8),
+                Container(
+                  decoration: BoxDecoration(
+                    color: Colors.green.shade50,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: Colors.green.shade200),
+                  ),
+                  child: Column(
+                    children: [
+                      ListTile(
+                        leading:
+                            Icon(Icons.copy, color: Colors.green.shade700),
+                        title: const Text(
+                          '复制备份文本（推荐）',
+                          style: TextStyle(
+                              fontSize: 16, fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: const Text('复制后可发微信保存，或在新手机一键导入'),
+                        onTap: () async {
+                          Navigator.pop(sheetContext);
+                          try {
+                            final count =
+                                await ExportService.copyJsonToClipboard();
+                            if (!mounted) return;
+                            _showFloatingNotice(
+                              message: '已复制 $count 条记录到剪贴板',
+                            );
+                          } catch (e) {
+                            if (!mounted) return;
+                            _showFloatingNotice(
+                              message: '备份失败：$e',
+                              isWarning: true,
+                            );
+                          }
+                        },
+                      ),
+                      Divider(height: 1, color: Colors.green.shade200),
+                      ListTile(
+                        leading:
+                            Icon(Icons.share, color: Colors.green.shade700),
+                        title: const Text(
+                          '分享备份文件（JSON）',
+                          style: TextStyle(
+                              fontSize: 16, fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: const Text('发送完整数据文件给家人或存档'),
+                        onTap: () async {
+                          Navigator.pop(sheetContext);
+                          try {
+                            await ExportService.shareJson();
+                          } catch (e) {
+                            if (!mounted) return;
+                            _showFloatingNotice(
+                              message: '分享失败：$e',
+                              isWarning: true,
+                            );
+                          }
+                        },
+                      ),
+                      Divider(height: 1, color: Colors.green.shade200),
+                      ListTile(
+                        leading: Icon(Icons.table_chart,
+                            color: Colors.green.shade700),
+                        title: const Text(
+                          '导出表格（CSV）',
+                          style: TextStyle(
+                              fontSize: 16, fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: const Text('可用 Excel / WPS 打开查看每日汇总'),
+                        onTap: () async {
+                          Navigator.pop(sheetContext);
+                          try {
+                            await ExportService.exportAndShareCsv();
+                          } catch (e) {
+                            if (!mounted) return;
+                            _showFloatingNotice(
+                              message: '导出失败：$e',
+                              isWarning: true,
+                            );
+                          }
+                        },
+                      ),
+                    ],
+                  ),
                 ),
-                ListTile(
-                  leading: const Icon(Icons.table_chart, color: Colors.green),
-                  title: const Text('导出表格（CSV）', style: TextStyle(fontSize: 16)),
-                  subtitle: const Text('可用 Excel / WPS 打开查看每日汇总'),
-                  onTap: () async {
-                    Navigator.pop(sheetContext);
-                    try {
-                      await ExportService.exportAndShareCsv();
-                    } catch (e) {
-                      if (!mounted) return;
-                      _showFloatingNotice(
-                        message: '导出失败：$e',
-                        isWarning: true,
-                      );
-                    }
-                  },
+                const SizedBox(height: 16),
+                // 区块 2：恢复导入
+                Row(
+                  children: [
+                    Icon(Icons.download_rounded,
+                        color: Colors.blue.shade700, size: 18),
+                    const SizedBox(width: 6),
+                    Text(
+                      '恢复导入（从别处导回）',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.blue.shade800,
+                      ),
+                    ),
+                  ],
                 ),
-                ListTile(
-                  leading: const Icon(Icons.download, color: Colors.blue),
-                  title: const Text('导入备份数据', style: TextStyle(fontSize: 16)),
-                  subtitle: const Text('从剪贴板或粘贴 JSON 恢复数据'),
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    _navigateToImport();
-                  },
+                const SizedBox(height: 8),
+                Container(
+                  decoration: BoxDecoration(
+                    color: Colors.blue.shade50,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: Colors.blue.shade200),
+                  ),
+                  child: ListTile(
+                    leading: Icon(Icons.folder_open_rounded,
+                        color: Colors.blue.shade700),
+                    title: const Text(
+                      '导入备份数据',
+                      style: TextStyle(
+                          fontSize: 16, fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: const Text('支持一键剪贴板、选择 JSON 文件、手动粘贴'),
+                    trailing: Icon(Icons.chevron_right,
+                        color: Colors.blue.shade400),
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      _navigateToImport();
+                    },
+                  ),
                 ),
               ],
             ),

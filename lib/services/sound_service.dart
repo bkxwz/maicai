@@ -8,11 +8,11 @@ class SoundService {
   static Uint8List? _clickWav;
   static bool _initialized = false;
 
-  /// 生成一个清脆柔和的 28ms 实体按键轻敲声（16kHz 16-bit 单声道 WAV，约 940 字节）
+  /// 生成一个响亮清脆的 36ms 实体按键轻敲声（16kHz 16-bit 单声道 WAV）
   /// 不依赖系统“触摸音效”开关，任何安卓真机都能清晰出声
   static Uint8List _buildKeyClickWav() {
     const sampleRate = 16000;
-    const durationMs = 28;
+    const durationMs = 36;
     const sampleCount = (sampleRate * durationMs) ~/ 1000;
     final pcmBytes = sampleCount * 2;
     final out = Uint8List(44 + pcmBytes);
@@ -36,12 +36,14 @@ class SoundService {
     for (var i = 0; i < sampleCount; i++) {
       final t = i / sampleRate;
       final progress = i / sampleCount;
-      // 快速起音 + 指数衰减，频率从 1150Hz 柔和滑落到 520Hz，听感清脆不刺耳
-      final attack = progress < 0.08 ? progress / 0.08 : 1.0;
-      final decay = math.exp(-progress * 6.5);
-      final freq = 1150.0 - 630.0 * progress;
-      final wave = math.sin(2 * math.pi * freq * t) * attack * decay;
-      final value = (wave * 24000).round().clamp(-32767, 32767);
+      // 快速起音 + 饱满双谐波 + 柔和衰减，音量更响亮清脆
+      final attack = progress < 0.06 ? progress / 0.06 : 1.0;
+      final decay = math.exp(-progress * 4.5);
+      final freq = 1200.0 - 520.0 * progress;
+      final fundamental = math.sin(2 * math.pi * freq * t);
+      final harmonic = 0.35 * math.sin(2 * math.pi * freq * 2.0 * t);
+      final wave = ((fundamental + harmonic) / 1.35) * attack * decay;
+      final value = (wave * 32000).round().clamp(-32767, 32767);
       samples.setInt16(i * 2, value, Endian.little);
     }
     return out;
@@ -56,7 +58,7 @@ class SoundService {
       final player = AudioPlayer(playerId: 'sfx_keypad_click');
       await player.setPlayerMode(PlayerMode.lowLatency);
       await player.setReleaseMode(ReleaseMode.stop);
-      await player.setVolume(0.75);
+      await player.setVolume(1.0);
       _clickPlayer = player;
     } catch (_) {}
   }
