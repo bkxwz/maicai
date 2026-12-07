@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../models/record.dart';
 import '../models/vegetable.dart';
@@ -26,6 +27,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _isLoading = true;
   bool _isSaving = false;
 
+  // 中部悬浮提示栏状态（独立 Timer 保证自动消失，不遮挡底部键盘）
+  Timer? _noticeTimer;
+  String? _noticeMessage;
+  bool _noticeIsWarning = false;
+  String? _noticeActionLabel;
+  VoidCallback? _noticeAction;
+
   bool get _isViewingToday =>
       formatDateKey(_activeDate) == formatDateKey(DateTime.now());
 
@@ -38,8 +46,37 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _noticeTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _showFloatingNotice({
+    required String message,
+    bool isWarning = false,
+    String? actionLabel,
+    VoidCallback? onAction,
+    Duration duration = const Duration(milliseconds: 2500),
+  }) {
+    _noticeTimer?.cancel();
+    if (!mounted) return;
+    setState(() {
+      _noticeMessage = message;
+      _noticeIsWarning = isWarning;
+      _noticeActionLabel = actionLabel;
+      _noticeAction = onAction;
+    });
+    _noticeTimer = Timer(duration, _hideFloatingNotice);
+  }
+
+  void _hideFloatingNotice() {
+    _noticeTimer?.cancel();
+    if (!mounted || _noticeMessage == null) return;
+    setState(() {
+      _noticeMessage = null;
+      _noticeActionLabel = null;
+      _noticeAction = null;
+    });
   }
 
   @override
@@ -124,38 +161,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
     if (_selectedVegetable.isEmpty) {
       SoundService.playError();
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            content: Row(
-              children: [
-                Icon(Icons.warning, color: Colors.white),
-                SizedBox(width: 8),
-                Expanded(
-                  child: Text('请先点选一种菜品再记账！', style: TextStyle(fontSize: 16)),
-                ),
-              ],
-            ),
-            backgroundColor: Colors.orange,
-            duration: Duration(seconds: 2),
-          ),
-        );
+      _showFloatingNotice(
+        message: '请先点选一种菜品再记账',
+        isWarning: true,
+        duration: const Duration(seconds: 2),
+      );
       return;
     }
 
     final amount = double.tryParse(_inputValue) ?? 0;
     if (amount <= 0) {
       SoundService.playError();
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            content: Text('请输入大于 0 的金额', style: TextStyle(fontSize: 16)),
-            backgroundColor: Colors.orange,
-            duration: Duration(seconds: 1),
-          ),
-        );
+      _showFloatingNotice(
+        message: '请输入大于 0 的金额',
+        isWarning: true,
+        duration: const Duration(milliseconds: 1600),
+      );
       return;
     }
 
@@ -184,37 +205,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _selectedVegetable = '';
       });
 
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(
-              '✓ $vegetable +${formatAmount(amount)} 元',
-              style: const TextStyle(fontSize: 18),
-            ),
-            backgroundColor: Colors.green,
-            duration: const Duration(seconds: 3),
-            action: SnackBarAction(
-              label: '撤销',
-              textColor: Colors.yellow.shade200,
-              onPressed: () async {
-                await StorageService.deleteTransaction(transaction.id);
-                await _loadDayRecord();
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      '已撤销：$vegetable ${formatAmount(amount)} 元',
-                      style: const TextStyle(fontSize: 16),
-                    ),
-                    backgroundColor: Colors.orange,
-                    duration: const Duration(seconds: 2),
-                  ),
-                );
-              },
-            ),
-          ),
-        );
+      _showFloatingNotice(
+        message: '$vegetable +${formatAmount(amount)} 元',
+        actionLabel: '撤销',
+        duration: const Duration(milliseconds: 2800),
+        onAction: () async {
+          SoundService.playDelete();
+          _hideFloatingNotice();
+          await StorageService.deleteTransaction(transaction.id);
+          await _loadDayRecord();
+          if (!mounted) return;
+          _showFloatingNotice(
+            message: '已撤销：$vegetable ${formatAmount(amount)} 元',
+            isWarning: true,
+            duration: const Duration(seconds: 2),
+          );
+        },
+      );
     } finally {
       if (mounted) {
         setState(() => _isSaving = false);
@@ -253,7 +260,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _navigateToDetail(String vegetable) async {
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    _hideFloatingNotice();
     await Navigator.push(
       context,
       MaterialPageRoute(
@@ -264,7 +271,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _navigateToHistory() async {
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    _hideFloatingNotice();
     await Navigator.push(
       context,
       MaterialPageRoute(builder: (context) => const HistoryScreen()),
@@ -273,7 +280,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _navigateToImport() async {
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    _hideFloatingNotice();
     await Navigator.push(
       context,
       MaterialPageRoute(builder: (context) => const ImportScreen()),
@@ -311,16 +318,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     try {
                       final count = await ExportService.copyJsonToClipboard();
                       if (!mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('✓ 已复制 $count 条记录到剪贴板'),
-                          backgroundColor: Colors.green,
-                        ),
-                      );
+                      _showFloatingNotice(message: '已复制 $count 条记录到剪贴板');
                     } catch (e) {
                       if (!mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('备份失败：$e')),
+                      _showFloatingNotice(
+                        message: '备份失败：$e',
+                        isWarning: true,
                       );
                     }
                   },
@@ -335,8 +338,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       await ExportService.shareJson();
                     } catch (e) {
                       if (!mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('分享失败：$e')),
+                      _showFloatingNotice(
+                        message: '分享失败：$e',
+                        isWarning: true,
                       );
                     }
                   },
@@ -351,8 +355,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       await ExportService.exportAndShareCsv();
                     } catch (e) {
                       if (!mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('导出失败：$e')),
+                      _showFloatingNotice(
+                        message: '导出失败：$e',
+                        isWarning: true,
                       );
                     }
                   },
@@ -495,8 +500,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
     return Scaffold(
       backgroundColor: Colors.grey.shade100,
-      body: SafeArea(
-        child: Column(
+      body: Stack(
+        children: [
+          SafeArea(
+            child: Column(
           children: [
             // 顶部导航 + 日期 + 当日合计
             Container(
@@ -732,6 +739,95 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
             ),
           ],
+        ),
+          ),
+          // 中部悬浮提示栏（不遮挡底部键盘，支持连续记账）
+          _buildFloatingNotice(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFloatingNotice() {
+    final visible = _noticeMessage != null;
+    final bgColor =
+        _noticeIsWarning ? Colors.orange.shade800 : Colors.green.shade700;
+
+    return Align(
+      alignment: const Alignment(0, -0.06),
+      child: IgnorePointer(
+        ignoring: !visible,
+        child: AnimatedOpacity(
+          opacity: visible ? 1.0 : 0.0,
+          duration: const Duration(milliseconds: 180),
+          child: AnimatedScale(
+            scale: visible ? 1.0 : 0.92,
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOut,
+            child: Container(
+              margin: const EdgeInsets.symmetric(horizontal: 24),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              decoration: BoxDecoration(
+                color: bgColor.withOpacity(0.95),
+                borderRadius: BorderRadius.circular(24),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.22),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    _noticeIsWarning
+                        ? Icons.info_outline_rounded
+                        : Icons.check_circle_rounded,
+                    color: Colors.white,
+                    size: 22,
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      _noticeMessage ?? '',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (_noticeAction != null && _noticeActionLabel != null) ...[
+                    const SizedBox(width: 12),
+                    Material(
+                      color: Colors.white.withOpacity(0.22),
+                      borderRadius: BorderRadius.circular(14),
+                      child: InkWell(
+                        onTap: _noticeAction,
+                        borderRadius: BorderRadius.circular(14),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 5,
+                          ),
+                          child: Text(
+                            _noticeActionLabel!,
+                            style: TextStyle(
+                              color: Colors.yellow.shade200,
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );
