@@ -228,15 +228,19 @@ class UpdateNotFoundException implements Exception {
 class UpdateService {
   static const String repoOwner = 'bkxwz';
   static const String repoName = 'maicai';
-  static const String fallbackVersionName = '2.3.0';
+  static const String fallbackVersionName = '2.3.1';
 
   static const String latestReleaseApiUrl =
       'https://api.github.com/repos/$repoOwner/$repoName/releases/latest';
 
-  /// APK 下载线路：优先国内加速代理，失败可自动/手动切换至 GitHub 直连
+  static const String latestReleaseManifestUrl =
+      'https://github.com/$repoOwner/$repoName/releases/latest/download/version.json';
+
+  /// APK 下载线路：优先国内实测可用加速代理，失败可一键切换或回退 GitHub 直连
   static const List<String> downloadMirrorPrefixes = [
     'https://gh-proxy.com/',
     'https://ghfast.top/',
+    'https://cdn.gh-proxy.com/',
     '',
   ];
 
@@ -497,10 +501,13 @@ class UpdateService {
   static Future<({String? body, bool notFound})> _fetchLatestReleaseBody(
     HttpGetFn fetcher,
   ) async {
+    // 优先通过国内高速代理拉取 Release 里的 version.json，失败再回退 GitHub 官方 API
     final endpoints = <Uri>[
+      Uri.parse('https://gh-proxy.com/$latestReleaseManifestUrl'),
+      Uri.parse('https://ghfast.top/$latestReleaseManifestUrl'),
       Uri.parse(latestReleaseApiUrl),
-      Uri.parse('https://gh-proxy.com/$latestReleaseApiUrl'),
     ];
+    var sawNotFound = false;
     for (final uri in endpoints) {
       try {
         final text = await fetcher(uri, const Duration(seconds: 8));
@@ -508,10 +515,13 @@ class UpdateService {
           return (body: text, notFound: false);
         }
       } on UpdateNotFoundException {
-        return (body: null, notFound: true);
+        sawNotFound = true;
       } catch (_) {
         // 尝试下一个数据源
       }
+    }
+    if (sawNotFound) {
+      return (body: null, notFound: true);
     }
     return (body: null, notFound: false);
   }
