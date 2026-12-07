@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:li_cal/models/record.dart';
 import 'package:li_cal/services/export_service.dart';
 import 'package:li_cal/services/storage_service.dart';
+import 'package:li_cal/services/vegetable_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -11,6 +12,7 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     StorageService.clearCache();
+    VegetableService.clearCache();
   });
 
   group('ExportService', () {
@@ -24,7 +26,8 @@ void main() {
       expect(() => ExportService.generateCsv(), throwsException);
     });
 
-    test('generates valid JSON backup, CSV, and text summary', () async {
+    test('exports custom vegetables dynamically in JSON, CSV, and summary', () async {
+      await VegetableService.addVegetable(name: '西红柿');
       await StorageService.addTransaction(
         Transaction(
           id: 'e1',
@@ -38,8 +41,8 @@ void main() {
         Transaction(
           id: 'e2',
           date: '2026-03-27',
-          vegetable: '菜心',
-          amount: 8,
+          vegetable: '西红柿',
+          amount: 18,
           timestamp: 2000,
         ),
       );
@@ -49,13 +52,12 @@ void main() {
       expect(decoded.length, 2);
 
       final csv = await ExportService.generateCsv();
-      expect(csv, contains('日期,豆角(元),菜心(元),白菜(元),瓜软(元),白瓜(元),合计(元)'));
-      expect(csv, contains('2026-03-27,12.5,8,0,0,0,20.5'));
+      expect(csv, contains('西红柿(元)'));
+      expect(csv, contains('2026-03-27,12.5,0,0,0,0,18,30.5'));
 
       final summary = await ExportService.generateSummary();
-      expect(summary, contains('累计收入：20.5 元'));
-      expect(summary, contains('豆角：12.5 元'));
-      expect(summary, contains('菜心：8 元'));
+      expect(summary, contains('累计收入：30.5 元'));
+      expect(summary, contains('西红柿：18 元'));
     });
   });
 }

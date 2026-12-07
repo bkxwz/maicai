@@ -3,8 +3,10 @@ import '../models/record.dart';
 import '../models/vegetable.dart';
 import '../services/sound_service.dart';
 import '../services/storage_service.dart';
+import '../services/vegetable_service.dart';
 import '../utils/format.dart';
 import '../utils/lunar_helper.dart';
+import '../widgets/vegetable_avatar.dart';
 
 enum _DateRangeMode { thisMonth, lastWeek, lastMonth, custom }
 
@@ -22,6 +24,8 @@ class _VegetableDetailScreenState extends State<VegetableDetailScreen> {
   DateTime _startDate = DateTime.now();
   DateTime _endDate = DateTime.now();
   List<Transaction> _transactions = [];
+  List<VegetableInfo> _allVegetables = [];
+  VegetableInfo? _vegetableInfo;
   double _total = 0;
   bool _isLoading = true;
 
@@ -41,6 +45,8 @@ class _VegetableDetailScreenState extends State<VegetableDetailScreen> {
   Future<void> _loadData() async {
     setState(() => _isLoading = true);
 
+    final vegInfo = await VegetableService.findInfo(widget.vegetable);
+    final allVegs = await VegetableService.getVegetables();
     final transactions = await StorageService.getTransactionsByVegetableAndRange(
       widget.vegetable,
       _startDate,
@@ -54,6 +60,8 @@ class _VegetableDetailScreenState extends State<VegetableDetailScreen> {
 
     if (!mounted) return;
     setState(() {
+      _vegetableInfo = vegInfo;
+      _allVegetables = allVegs;
       _transactions = transactions;
       _total = centsToAmount(totalCents);
       _isLoading = false;
@@ -73,7 +81,6 @@ class _VegetableDetailScreenState extends State<VegetableDetailScreen> {
     setState(() {
       _mode = _DateRangeMode.lastWeek;
       _endDate = now;
-      // 含今天共 7 天
       _startDate = now.subtract(const Duration(days: 6));
     });
     _loadData();
@@ -128,6 +135,12 @@ class _VegetableDetailScreenState extends State<VegetableDetailScreen> {
     var selectedVeg = transaction.vegetable;
     var selectedDate = DateTime.parse(transaction.date);
 
+    final options = <String>[
+      for (final v in _allVegetables) v.name,
+      if (!_allVegetables.any((v) => v.name == transaction.vegetable))
+        transaction.vegetable,
+    ];
+
     final updated = await showDialog<Transaction>(
       context: context,
       builder: (dialogContext) {
@@ -148,14 +161,14 @@ class _VegetableDetailScreenState extends State<VegetableDetailScreen> {
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
-                      children: VegetableConfig.all.map((v) {
-                        final active = selectedVeg == v.name;
+                      children: options.map((name) {
+                        final active = selectedVeg == name;
                         return ChoiceChip(
-                          label: Text(v.name),
+                          label: Text(name),
                           selected: active,
                           selectedColor: Colors.green.shade100,
                           onSelected: (_) {
-                            setDialogState(() => selectedVeg = v.name);
+                            setDialogState(() => selectedVeg = name);
                           },
                         );
                       }).toList(),
@@ -349,24 +362,19 @@ class _VegetableDetailScreenState extends State<VegetableDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final vegInfo =
+        _vegetableInfo ?? VegetableConfig.fallbackForName(widget.vegetable);
+
     return Scaffold(
       appBar: AppBar(
         title: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(color: Colors.white, width: 2),
-              ),
-              child: ClipOval(
-                child: Image.asset(
-                  VegetableConfig.getAssetPath(widget.vegetable),
-                  fit: BoxFit.cover,
-                ),
-              ),
+            VegetableAvatar(
+              vegetable: vegInfo,
+              size: 32,
+              borderColor: Colors.white,
+              borderWidth: 2,
             ),
             const SizedBox(width: 8),
             Text(

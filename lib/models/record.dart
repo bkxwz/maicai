@@ -7,7 +7,7 @@ class Transaction {
 
   final String id;        // 唯一ID
   final String date;      // 日期 yyyy-MM-dd
-  final String vegetable; // 菜品名称
+  final String vegetable; // 菜品名称（支持内置与自定义菜品）
   final double amount;    // 金额（元）
   final int timestamp;    // 时间戳（毫秒），用于排序
 
@@ -49,7 +49,7 @@ class Transaction {
     return Transaction(
       id: json['id'] as String?,
       date: json['date'] as String,
-      vegetable: json['vegetable'] as String,
+      vegetable: (json['vegetable'] as String).trim(),
       amount: (json['amount'] as num).toDouble(),
       timestamp: ts,
     );
@@ -66,7 +66,7 @@ class Transaction {
   }
 }
 
-/// 每日汇总记录
+/// 每日汇总记录（支持动态菜品，同时兼容旧版 5 个固定字段）
 class DailyRecord {
   final String date;
   final Map<String, double> amounts;
@@ -79,20 +79,47 @@ class DailyRecord {
     double? baicai,
     double? guaruan,
     double? baigua,
-  }) : amounts = Map.unmodifiable({
-          for (final v in VegetableConfig.all)
-            v.name: roundAmount(
-              amounts?[v.name] ??
-                  _legacyParam(
-                    v.name,
-                    doubang: doubang,
-                    caixin: caixin,
-                    baicai: baicai,
-                    guaruan: guaruan,
-                    baigua: baigua,
-                  ),
+  }) : amounts = Map.unmodifiable(_buildAmountsMap(
+          amounts: amounts,
+          doubang: doubang,
+          caixin: caixin,
+          baicai: baicai,
+          guaruan: guaruan,
+          baigua: baigua,
+        ));
+
+  static Map<String, double> _buildAmountsMap({
+    Map<String, double>? amounts,
+    double? doubang,
+    double? caixin,
+    double? baicai,
+    double? guaruan,
+    double? baigua,
+  }) {
+    final result = <String, double>{};
+    for (final v in VegetableConfig.defaults) {
+      result[v.name] = roundAmount(
+        amounts?[v.name] ??
+            _legacyParam(
+              v.name,
+              doubang: doubang,
+              caixin: caixin,
+              baicai: baicai,
+              guaruan: guaruan,
+              baigua: baigua,
             ),
-        });
+      );
+    }
+    if (amounts != null) {
+      for (final entry in amounts.entries) {
+        final key = entry.key.trim();
+        if (key.isNotEmpty) {
+          result[key] = roundAmount(entry.value);
+        }
+      }
+    }
+    return result;
+  }
 
   static double _legacyParam(
     String name, {
@@ -149,15 +176,15 @@ class DailyRecord {
     final rawAmounts = json['amounts'];
     if (rawAmounts is Map) {
       for (final entry in rawAmounts.entries) {
-        final key = entry.key.toString();
+        final key = entry.key.toString().trim();
         final value = entry.value;
-        if (value is num) {
+        if (key.isNotEmpty && value is num) {
           map[key] = value.toDouble();
         }
       }
     }
-    for (final v in VegetableConfig.all) {
-      if (!map.containsKey(v.name)) {
+    for (final v in VegetableConfig.defaults) {
+      if (!map.containsKey(v.name) && v.legacyField != null) {
         final legacyVal = json[v.legacyField];
         map[v.name] = (legacyVal is num) ? legacyVal.toDouble() : 0;
       }
@@ -171,7 +198,8 @@ class DailyRecord {
   Map<String, dynamic> toJson() {
     return {
       'date': date,
-      for (final v in VegetableConfig.all) v.legacyField: getVegetableAmount(v.name),
+      for (final v in VegetableConfig.defaults)
+        if (v.legacyField != null) v.legacyField!: getVegetableAmount(v.name),
       'amounts': amounts,
     };
   }

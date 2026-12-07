@@ -4,11 +4,31 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import '../models/record.dart';
 import '../models/vegetable.dart';
 import '../utils/format.dart';
 import 'storage_service.dart';
+import 'vegetable_service.dart';
 
 class ExportService {
+  /// 合并当前配置菜品与历史记录中出现过的所有菜品（保证导出不遗漏任何新/旧菜品）
+  static Future<List<VegetableInfo>> _collectAllVegetables(
+    List<DailyRecord> records,
+  ) async {
+    final configured = await VegetableService.getVegetables();
+    final seen = configured.map((v) => v.name).toSet();
+    final result = List<VegetableInfo>.from(configured);
+
+    for (final record in records) {
+      for (final entry in record.amounts.entries) {
+        if (entry.value > 0 && seen.add(entry.key)) {
+          result.add(VegetableConfig.fallbackForName(entry.key));
+        }
+      }
+    }
+    return result;
+  }
+
   /// 生成所有交易记录的 JSON 备份字符串
   static Future<String> generateJsonBackup() async {
     final transactions = await StorageService.getAllTransactions();
@@ -18,17 +38,18 @@ class ExportService {
     return jsonEncode(transactions.map((t) => t.toJson()).toList());
   }
 
-  /// 生成 CSV 表格文本（按日汇总）
+  /// 生成 CSV 表格文本（按日汇总，动态包含所有自定义及历史菜品）
   static Future<String> generateCsv() async {
     final records = await StorageService.getAllRecords();
     if (records.isEmpty) {
       throw Exception('暂无记录可导出');
     }
 
+    final vegetables = await _collectAllVegetables(records);
     final buffer = StringBuffer();
     final headerCols = [
       '日期',
-      for (final v in VegetableConfig.all) '${v.name}(元)',
+      for (final v in vegetables) '${v.name}(元)',
       '合计(元)',
     ];
     buffer.writeln(headerCols.join(','));
@@ -36,7 +57,7 @@ class ExportService {
     for (final record in records) {
       final rowCols = [
         record.date,
-        for (final v in VegetableConfig.all)
+        for (final v in vegetables)
           formatAmount(record.getVegetableAmount(v.name)),
         formatAmount(record.total),
       ];
@@ -78,7 +99,7 @@ class ExportService {
     );
   }
 
-  /// 导出并分享 CSV + JSON 文件（Web 端降级为分享文本）
+  /// 导出并分享 CSV 文件（Web 端降级为分享文本）
   static Future<void> exportAndShareCsv() async {
     final csvStr = await generateCsv();
 
@@ -100,24 +121,25 @@ class ExportService {
     );
   }
 
-  /// 生成文字摘要（用于直接分享到微信/聊天）
+  /// 生成文字摘要（动态包含所有新菜品）
   static Future<String> generateSummary() async {
     final records = await StorageService.getAllRecords();
     if (records.isEmpty) {
       return '暂无卖菜记录';
     }
 
+    final vegetables = await _collectAllVegetables(records);
     final buffer = StringBuffer();
     buffer.writeln('📊 卖菜记账统计');
     buffer.writeln('━━━━━━━━━━━━━━━━━━');
 
     final totalByVegCents = <String, int>{
-      for (final v in VegetableConfig.all) v.name: 0,
+      for (final v in vegetables) v.name: 0,
     };
     var grandTotalCents = 0;
 
     for (final record in records) {
-      for (final v in VegetableConfig.all) {
+      for (final v in vegetables) {
         final cents = amountToCents(record.getVegetableAmount(v.name));
         totalByVegCents[v.name] = (totalByVegCents[v.name] ?? 0) + cents;
         grandTotalCents += cents;
@@ -127,7 +149,7 @@ class ExportService {
     buffer.writeln('📅 共记录 ${records.length} 天');
     buffer.writeln('💰 累计收入：${formatAmount(centsToAmount(grandTotalCents))} 元');
     buffer.writeln('');
-    for (final v in VegetableConfig.all) {
+    for (final v in vegetables) {
       final total = centsToAmount(totalByVegCents[v.name] ?? 0);
       buffer.writeln('${v.emoji} ${v.name}：${formatAmount(total)} 元');
     }

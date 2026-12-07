@@ -1,19 +1,21 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/record.dart';
-import '../models/vegetable.dart';
 import '../utils/format.dart';
+import 'vegetable_service.dart';
 
 /// 导入结果统计
 class ImportResult {
   final int importedCount;
   final int skippedDuplicateCount;
   final int skippedInvalidCount;
+  final int addedVegetableCount;
 
   const ImportResult({
     required this.importedCount,
     required this.skippedDuplicateCount,
     required this.skippedInvalidCount,
+    this.addedVegetableCount = 0,
   });
 }
 
@@ -43,7 +45,9 @@ class StorageService {
         final decoded = jsonDecode(raw);
         if (decoded is Map<String, dynamic>) {
           final t = Transaction.fromJson(decoded);
-          if (isValidDateKey(t.date) && t.amount > 0) {
+          if (isValidDateKey(t.date) &&
+              t.vegetable.isNotEmpty &&
+              t.amount > 0) {
             transactions.add(t);
           }
         }
@@ -117,7 +121,7 @@ class StorageService {
   static String _fingerprint(Transaction t) =>
       '${t.date}|${t.vegetable}|${amountToCents(t.amount)}|${t.timestamp}';
 
-  /// 从 JSON 列表导入交易记录（带格式校验与去重）
+  /// 从 JSON 列表导入交易记录（支持任意新菜品，自动补齐菜品列表，带格式校验与去重）
   static Future<ImportResult> importFromJson(List<dynamic> jsonList) async {
     final transactions = await getAllTransactions();
     final existingIds = transactions.map((t) => t.id).toSet();
@@ -126,6 +130,7 @@ class StorageService {
     var importedCount = 0;
     var skippedDuplicateCount = 0;
     var skippedInvalidCount = 0;
+    final importedVegNames = <String>{};
     final baseTimestamp = DateTime.now().millisecondsSinceEpoch;
 
     for (var i = 0; i < jsonList.length; i++) {
@@ -136,15 +141,16 @@ class StorageService {
       }
 
       final date = item['date'];
-      final vegetable = item['vegetable'];
+      final rawVegetable = item['vegetable'];
       final rawAmount = item['amount'];
       final rawTs = item['timestamp'];
       final rawId = item['id'];
 
+      final vegetable = rawVegetable is String ? rawVegetable.trim() : '';
+
       if (date is! String ||
           !isValidDateKey(date) ||
-          vegetable is! String ||
-          !VegetableConfig.isValidName(vegetable) ||
+          vegetable.isEmpty ||
           rawAmount is! num ||
           rawAmount.isNaN ||
           rawAmount.isInfinite ||
@@ -175,6 +181,7 @@ class StorageService {
       transactions.add(transaction);
       existingIds.add(transaction.id);
       existingFingerprints.add(fp);
+      importedVegNames.add(vegetable);
       importedCount++;
     }
 
@@ -182,10 +189,15 @@ class StorageService {
       await _saveTransactions(transactions);
     }
 
+    // 导入数据中若出现本地没有的新菜品，自动加入菜品列表（无图时以菜名作为图标）
+    final addedVegCount =
+        await VegetableService.ensureVegetablesExist(importedVegNames);
+
     return ImportResult(
       importedCount: importedCount,
       skippedDuplicateCount: skippedDuplicateCount,
       skippedInvalidCount: skippedInvalidCount,
+      addedVegetableCount: addedVegCount,
     );
   }
 

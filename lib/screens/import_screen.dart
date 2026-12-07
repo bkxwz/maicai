@@ -47,6 +47,9 @@ class _ImportScreenState extends State<ImportScreen> {
       if (!mounted) return;
 
       final parts = <String>['新增 ${result.importedCount} 条'];
+      if (result.addedVegetableCount > 0) {
+        parts.add('自动补齐 ${result.addedVegetableCount} 种新菜品');
+      }
       if (result.skippedDuplicateCount > 0) {
         parts.add('跳过重复 ${result.skippedDuplicateCount} 条');
       }

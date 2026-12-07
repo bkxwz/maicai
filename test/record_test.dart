@@ -45,27 +45,30 @@ void main() {
         amount: 10,
         timestamp: 1000,
       );
-      final updated = t.copyWith(amount: 22.5, vegetable: '白菜');
+      final updated = t.copyWith(amount: 22.5, vegetable: '西红柿');
       expect(updated.id, 'tx_1');
       expect(updated.date, '2026-03-27');
-      expect(updated.vegetable, '白菜');
+      expect(updated.vegetable, '西红柿');
       expect(updated.amount, 22.5);
       expect(updated.timestamp, 1000);
     });
   });
 
   group('DailyRecord', () {
-    test('computes exact total without floating point drift', () {
+    test('computes exact total including custom vegetables', () {
       final record = DailyRecord(
         date: '2026-03-27',
-        doubang: 0.1,
-        caixin: 0.2,
-        baicai: 10.3,
-        guaruan: 5.4,
-        baigua: 4.0,
+        amounts: const {
+          '豆角': 0.1,
+          '菜心': 0.2,
+          '白菜': 10.3,
+          '瓜软': 5.4,
+          '白瓜': 4.0,
+          '西红柿': 15.0,
+        },
       );
-      expect(record.total, 20.0);
-      expect(record.getVegetableAmount('豆角'), 0.1);
+      expect(record.total, 35.0);
+      expect(record.getVegetableAmount('西红柿'), 15.0);
       expect(record.getVegetableAmount('不存在'), 0);
     });
 
@@ -87,11 +90,13 @@ void main() {
   });
 
   group('VegetableConfig', () {
-    test('validates configured vegetables', () {
-      expect(VegetableConfig.all.length, 5);
-      expect(VegetableConfig.isValidName('豆角'), isTrue);
-      expect(VegetableConfig.isValidName('白瓜'), isTrue);
-      expect(VegetableConfig.isValidName('西红柿'), isFalse);
+    test('provides 5 defaults and text-badge fallback for custom vegetables', () {
+      expect(VegetableConfig.defaults.length, 5);
+      expect(VegetableConfig.findBuiltIn('豆角')?.assetPath, isNotNull);
+      final custom = VegetableConfig.fallbackForName('西红柿');
+      expect(custom.name, '西红柿');
+      expect(custom.assetPath, isNull);
+      expect(custom.hasCustomImage, isFalse);
     });
   });
 }

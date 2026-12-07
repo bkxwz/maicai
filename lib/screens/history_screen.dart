@@ -4,8 +4,10 @@ import '../models/vegetable.dart';
 import '../services/export_service.dart';
 import '../services/sound_service.dart';
 import '../services/storage_service.dart';
+import '../services/vegetable_service.dart';
 import '../utils/format.dart';
 import '../utils/lunar_helper.dart';
+import '../widgets/vegetable_avatar.dart';
 
 class HistoryScreen extends StatefulWidget {
   const HistoryScreen({super.key});
@@ -16,6 +18,8 @@ class HistoryScreen extends StatefulWidget {
 
 class _HistoryScreenState extends State<HistoryScreen> {
   List<DailyRecord> _records = [];
+  List<VegetableInfo> _displayVegetables = [];
+  Map<String, VegetableInfo> _vegetableMap = {};
   double _grandTotal = 0;
   Map<String, double> _totalsByVegetable = {};
   bool _isLoading = true;
@@ -27,14 +31,27 @@ class _HistoryScreenState extends State<HistoryScreen> {
   }
 
   Future<void> _loadRecords() async {
+    final configured = await VegetableService.getVegetables();
     final records = await StorageService.getAllRecords();
+
+    final vegList = List<VegetableInfo>.from(configured);
+    final seen = vegList.map((v) => v.name).toSet();
+
+    for (final record in records) {
+      for (final entry in record.amounts.entries) {
+        if (entry.value > 0 && seen.add(entry.key)) {
+          vegList.add(VegetableConfig.fallbackForName(entry.key));
+        }
+      }
+    }
+
     var totalCents = 0;
     final vegCents = <String, int>{
-      for (final v in VegetableConfig.all) v.name: 0,
+      for (final v in vegList) v.name: 0,
     };
 
     for (final record in records) {
-      for (final v in VegetableConfig.all) {
+      for (final v in vegList) {
         final cents = amountToCents(record.getVegetableAmount(v.name));
         vegCents[v.name] = (vegCents[v.name] ?? 0) + cents;
         totalCents += cents;
@@ -44,6 +61,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
     if (!mounted) return;
     setState(() {
       _records = records;
+      _displayVegetables = vegList;
+      _vegetableMap = {for (final v in vegList) v.name: v};
       _grandTotal = centsToAmount(totalCents);
       _totalsByVegetable = {
         for (final entry in vegCents.entries)
@@ -134,16 +153,17 @@ class _HistoryScreenState extends State<HistoryScreen> {
                                 const Divider(height: 1),
                             itemBuilder: (context, index) {
                               final t = list[index];
+                              final vegInfo = _vegetableMap[t.vegetable] ??
+                                  VegetableConfig.fallbackForName(t.vegetable);
                               final time = DateTime.fromMillisecondsSinceEpoch(
                                 t.timestamp,
                               );
                               final timeStr =
                                   '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
                               return ListTile(
-                                leading: CircleAvatar(
-                                  backgroundImage: AssetImage(
-                                    VegetableConfig.getAssetPath(t.vegetable),
-                                  ),
+                                leading: VegetableAvatar(
+                                  vegetable: vegInfo,
+                                  size: 42,
                                 ),
                                 title: Text(
                                   '${t.vegetable}  ${formatAmount(t.amount)} 元',
@@ -247,6 +267,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       ),
                       const SizedBox(height: 12),
                       Container(
+                        width: double.infinity,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 12,
                           vertical: 8,
@@ -255,9 +276,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
                           color: Colors.white.withOpacity(0.2),
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                          children: VegetableConfig.all
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceEvenly,
+                          spacing: 14,
+                          runSpacing: 8,
+                          children: _displayVegetables
                               .map(
                                 (v) => _buildTotalItem(
                                   v.name,
@@ -308,8 +331,24 @@ class _HistoryScreenState extends State<HistoryScreen> {
   Widget _buildDayCard(DailyRecord record) {
     final isToday = _isToday(record.date);
     final hasRecord = record.total > 0;
-    final firstRow = VegetableConfig.all.take(3).toList();
-    final secondRow = VegetableConfig.all.skip(3).toList();
+
+    // 每日卡片展示：优先展示当天有金额的菜品，加上当前配置的菜品（按 3 列分行）
+    final cardVegs = <VegetableInfo>[];
+    final seen = <String>{};
+    for (final v in _displayVegetables) {
+      final amt = record.getVegetableAmount(v.name);
+      if (amt > 0 || cardVegs.length < 5) {
+        if (seen.add(v.name)) {
+          cardVegs.add(v);
+        }
+      }
+    }
+
+    final rows = <List<VegetableInfo>>[];
+    for (var i = 0; i < cardVegs.length; i += 3) {
+      final end = (i + 3).clamp(0, cardVegs.length);
+      rows.add(cardVegs.sublist(i, end));
+    }
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -432,29 +471,20 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       ],
                     ),
                     const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        for (var i = 0; i < firstRow.length; i++) ...[
-                          if (i > 0) const SizedBox(width: 6),
-                          _buildVegetableItem(
-                            firstRow[i],
-                            record.getVegetableAmount(firstRow[i].name),
-                          ),
+                    for (var r = 0; r < rows.length; r++) ...[
+                      if (r > 0) const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          for (var i = 0; i < rows[r].length; i++) ...[
+                            if (i > 0) const SizedBox(width: 6),
+                            _buildVegetableItem(
+                              rows[r][i],
+                              record.getVegetableAmount(rows[r][i].name),
+                            ),
+                          ],
                         ],
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        for (var i = 0; i < secondRow.length; i++) ...[
-                          if (i > 0) const SizedBox(width: 6),
-                          _buildVegetableItem(
-                            secondRow[i],
-                            record.getVegetableAmount(secondRow[i].name),
-                          ),
-                        ],
-                      ],
-                    ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -467,6 +497,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
   Widget _buildTotalItem(String name, double amount) {
     return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
         Text(
           name,
@@ -496,33 +527,18 @@ class _HistoryScreenState extends State<HistoryScreen> {
         ),
         child: Column(
           children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color:
-                      hasAmount ? Colors.green.shade300 : Colors.grey.shade300,
-                  width: 1.5,
-                ),
-              ),
-              child: ClipOval(
-                child: Container(
-                  color: Colors.white,
-                  alignment: Alignment.center,
-                  child: Image.asset(
-                    veg.assetPath,
-                    width: 32,
-                    height: 32,
-                    fit: BoxFit.cover,
-                  ),
-                ),
-              ),
+            VegetableAvatar(
+              vegetable: veg,
+              size: 36,
+              borderColor:
+                  hasAmount ? Colors.green.shade300 : Colors.grey.shade300,
+              borderWidth: 1.5,
             ),
             const SizedBox(height: 2),
             Text(
               veg.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: hasAmount ? FontWeight.bold : FontWeight.normal,
