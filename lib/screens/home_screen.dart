@@ -4,12 +4,16 @@ import '../models/record.dart';
 import '../models/vegetable.dart';
 import '../services/export_service.dart';
 import '../services/sound_service.dart';
+import '../services/speech_service.dart';
 import '../services/storage_service.dart';
+import '../services/vegetable_service.dart';
 import '../utils/format.dart';
 import '../widgets/numpad.dart';
+import '../widgets/vegetable_avatar.dart';
 import 'history_screen.dart';
 import 'import_screen.dart';
 import 'vegetable_detail.dart';
+import 'vegetable_manage_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -23,11 +27,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   String _inputValue = '0';
   DateTime _activeDate = DateTime.now();
   String _lastTodayKey = formatDateKey(DateTime.now());
+  List<VegetableInfo> _vegetables = [];
+  Map<String, VegetableInfo> _vegetableMap = {};
   DailyRecord? _dayRecord;
   bool _isLoading = true;
   bool _isSaving = false;
 
-  // 中部悬浮提示栏状态（独立 Timer 保证自动消失，不遮挡底部键盘）
+  // 顶部悬浮提示栏状态（独立 Timer 保证自动消失，不遮挡菜品卡片、输入框与底部键盘）
   Timer? _noticeTimer;
   String? _noticeMessage;
   bool _noticeIsWarning = false;
@@ -41,7 +47,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _loadDayRecord();
+    _loadData();
   }
 
   @override
@@ -86,16 +92,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (nowKey != _lastTodayKey) {
         _lastTodayKey = nowKey;
         _activeDate = DateTime.now();
-        _loadDayRecord();
+        _loadData();
       }
     }
   }
 
-  Future<void> _loadDayRecord() async {
+  Future<void> _loadData() async {
+    final vegetables = await VegetableService.getVegetables();
     final dateKey = formatDateKey(_activeDate);
     final record = await StorageService.getRecordByDate(dateKey);
     if (!mounted) return;
     setState(() {
+      _vegetables = vegetables;
+      _vegetableMap = {for (final v in vegetables) v.name: v};
+      if (_selectedVegetable.isNotEmpty &&
+          !_vegetableMap.containsKey(_selectedVegetable)) {
+        _selectedVegetable = '';
+      }
       _dayRecord = record ?? DailyRecord(date: dateKey);
       _isLoading = false;
     });
@@ -195,9 +208,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       );
 
       await StorageService.addTransaction(transaction);
-      await _loadDayRecord();
+      await _loadData();
 
       SoundService.playSuccess();
+      SpeechService.speakAmount(amount);
 
       if (!mounted) return;
       setState(() {
@@ -213,7 +227,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           SoundService.playDelete();
           _hideFloatingNotice();
           await StorageService.deleteTransaction(transaction.id);
-          await _loadDayRecord();
+          await _loadData();
           if (!mounted) return;
           _showFloatingNotice(
             message: '已撤销：$vegetable ${formatAmount(amount)} 元',
@@ -248,7 +262,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       setState(() {
         _activeDate = picked;
       });
-      await _loadDayRecord();
+      await _loadData();
     }
   }
 
@@ -256,7 +270,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     setState(() {
       _activeDate = DateTime.now();
     });
-    _loadDayRecord();
+    _loadData();
   }
 
   Future<void> _navigateToDetail(String vegetable) async {
@@ -267,7 +281,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         builder: (context) => VegetableDetailScreen(vegetable: vegetable),
       ),
     );
-    await _loadDayRecord();
+    await _loadData();
+  }
+
+  Future<void> _navigateToManageVegetables() async {
+    _hideFloatingNotice();
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const VegetableManageScreen()),
+    );
+    await _loadData();
   }
 
   Future<void> _navigateToHistory() async {
@@ -276,7 +299,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       context,
       MaterialPageRoute(builder: (context) => const HistoryScreen()),
     );
-    await _loadDayRecord();
+    await _loadData();
   }
 
   Future<void> _navigateToImport() async {
@@ -285,7 +308,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       context,
       MaterialPageRoute(builder: (context) => const ImportScreen()),
     );
-    await _loadDayRecord();
+    await _loadData();
   }
 
   Future<void> _showBackupSheet() async {
@@ -435,16 +458,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                 const Divider(height: 1),
                             itemBuilder: (context, index) {
                               final t = list[index];
+                              final vegInfo = _vegetableMap[t.vegetable] ??
+                                  VegetableConfig.fallbackForName(t.vegetable);
                               final time = DateTime.fromMillisecondsSinceEpoch(
                                 t.timestamp,
                               );
                               final timeStr =
                                   '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
                               return ListTile(
-                                leading: CircleAvatar(
-                                  backgroundImage: AssetImage(
-                                    VegetableConfig.getAssetPath(t.vegetable),
-                                  ),
+                                leading: VegetableAvatar(
+                                  vegetable: vegInfo,
+                                  size: 42,
                                 ),
                                 title: Text(
                                   '${t.vegetable}  ${formatAmount(t.amount)} 元',
@@ -468,7 +492,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                     setSheetState(() {
                                       list.removeWhere((e) => e.id == t.id);
                                     });
-                                    await _loadDayRecord();
+                                    await _loadData();
                                   },
                                 ),
                               );
@@ -486,6 +510,42 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
+  Widget _buildVegetableGrid() {
+    final rows = <List<VegetableInfo>>[];
+    for (var i = 0; i < _vegetables.length; i += 3) {
+      final end = (i + 3).clamp(0, _vegetables.length);
+      rows.add(_vegetables.sublist(i, end));
+    }
+
+    final column = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var r = 0; r < rows.length; r++) ...[
+          if (r > 0) const SizedBox(height: 6),
+          Row(
+            children: rows[r].map((v) => _buildVegetableCard(v)).toList(),
+          ),
+        ],
+      ],
+    );
+
+    // 菜品超过 6 种时限制区域最大高度并支持滑动，保证下方输入框与数字键盘不被挤压
+    if (rows.length > 2) {
+      return Container(
+        constraints: const BoxConstraints(maxHeight: 160),
+        padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
+        color: Colors.grey.shade100,
+        child: SingleChildScrollView(child: column),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
+      color: Colors.grey.shade100,
+      child: column,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
@@ -495,8 +555,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
 
     final total = _dayRecord?.total ?? 0;
-    final firstRow = VegetableConfig.all.take(3).toList();
-    final secondRow = VegetableConfig.all.skip(3).toList();
 
     return Scaffold(
       backgroundColor: Colors.grey.shade100,
@@ -504,244 +562,236 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         children: [
           SafeArea(
             child: Column(
-          children: [
-            // 顶部导航 + 日期 + 当日合计
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
-              color: Colors.green,
-              child: Column(
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                // 顶部导航 + 日期 + 当日合计
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                  color: Colors.green,
+                  child: Column(
                     children: [
-                      const Text(
-                        '瓜菜宝',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
-                      ),
                       Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          _buildTopBarItem(
-                            Icons.cloud_sync_outlined,
-                            '备份',
-                            _showBackupSheet,
+                          const Text(
+                            '瓜菜宝',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
                           ),
-                          const SizedBox(width: 14),
-                          _buildTopBarItem(
-                            Icons.analytics_outlined,
-                            '总收入',
-                            _navigateToHistory,
+                          Row(
+                            children: [
+                              _buildTopBarItem(
+                                Icons.cloud_sync_outlined,
+                                '备份',
+                                _showBackupSheet,
+                              ),
+                              const SizedBox(width: 8),
+                              _buildTopBarItem(
+                                Icons.eco_outlined,
+                                '菜品',
+                                _navigateToManageVegetables,
+                              ),
+                              const SizedBox(width: 8),
+                              _buildTopBarItem(
+                                Icons.analytics_outlined,
+                                '总收入',
+                                _navigateToHistory,
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          InkWell(
+                            onTap: _pickActiveDate,
+                            borderRadius: BorderRadius.circular(12),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: _isViewingToday
+                                    ? Colors.white.withOpacity(0.18)
+                                    : Colors.amber.shade700,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.calendar_today,
+                                    size: 15,
+                                    color: Colors.white,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    _isViewingToday
+                                        ? _formattedActiveDate
+                                        : '补记 $_formattedActiveDate',
+                                    style: const TextStyle(
+                                      fontSize: 14,
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          if (!_isViewingToday)
+                            TextButton(
+                              onPressed: _resetToToday,
+                              style: TextButton.styleFrom(
+                                foregroundColor: Colors.yellow.shade200,
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 6),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              child: const Text(
+                                '回今天',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          GestureDetector(
+                            onTap: _showDayTransactionsSheet,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    '${_isViewingToday ? '今日' : '当日'} ${formatAmount(total)} 元',
+                                    style: const TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w900,
+                                      color: Colors.green,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 2),
+                                  const Icon(
+                                    Icons.chevron_right,
+                                    size: 18,
+                                    color: Colors.green,
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                         ],
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                ),
+
+                // 动态菜品大卡片区
+                _buildVegetableGrid(),
+
+                // 当前输入金额显示栏
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  color: Colors.white,
+                  child: Row(
                     children: [
-                      InkWell(
-                        onTap: _pickActiveDate,
-                        borderRadius: BorderRadius.circular(12),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: _isViewingToday
-                                ? Colors.white.withOpacity(0.18)
-                                : Colors.amber.shade700,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.calendar_today,
-                                size: 15,
-                                color: Colors.white,
+                      Expanded(
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              _selectedVegetable.isEmpty
+                                  ? '请先选菜：'
+                                  : '$_selectedVegetable：',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                color: _selectedVegetable.isEmpty
+                                    ? Colors.grey.shade600
+                                    : Colors.black87,
                               ),
-                              const SizedBox(width: 5),
-                              Text(
-                                _isViewingToday
-                                    ? _formattedActiveDate
-                                    : '补记 $_formattedActiveDate',
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      if (!_isViewingToday)
-                        TextButton(
-                          onPressed: _resetToToday,
-                          style: TextButton.styleFrom(
-                            foregroundColor: Colors.yellow.shade200,
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
-                            minimumSize: Size.zero,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          ),
-                          child: const Text(
-                            '回今天',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.bold,
                             ),
-                          ),
-                        ),
-                      GestureDetector(
-                        onTap: _showDayTransactionsSheet,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                '${_isViewingToday ? '今日' : '当日'} ${formatAmount(total)} 元',
+                            const SizedBox(width: 6),
+                            Container(
+                              constraints: const BoxConstraints(minWidth: 110),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.green.shade50,
+                                borderRadius: BorderRadius.circular(8),
+                                border:
+                                    Border.all(color: Colors.green, width: 2),
+                              ),
+                              child: Text(
+                                '$_inputValue 元',
+                                textAlign: TextAlign.center,
                                 style: const TextStyle(
-                                  fontSize: 16,
+                                  fontSize: 22,
                                   fontWeight: FontWeight.w900,
                                   color: Colors.green,
                                 ),
                               ),
-                              const SizedBox(width: 2),
-                              const Icon(
-                                Icons.chevron_right,
-                                size: 18,
-                                color: Colors.green,
-                              ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-
-            // 5 个菜品：3 + 2 大卡片布局，大字号易点击
-            Container(
-              padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
-              color: Colors.grey.shade100,
-              child: Column(
-                children: [
-                  Row(
-                    children: firstRow
-                        .map((v) => _buildVegetableCard(v))
-                        .toList(),
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: secondRow
-                        .map((v) => _buildVegetableCard(v))
-                        .toList(),
-                  ),
-                ],
-              ),
-            ),
-
-            // 当前输入金额显示栏
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              color: Colors.white,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          _selectedVegetable.isEmpty
-                              ? '请先选菜：'
-                              : '$_selectedVegetable：',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: _selectedVegetable.isEmpty
-                                ? Colors.grey.shade600
-                                : Colors.black87,
+                      if (_selectedVegetable.isNotEmpty)
+                        TextButton(
+                          onPressed: () =>
+                              _navigateToDetail(_selectedVegetable),
+                          style: TextButton.styleFrom(
+                            foregroundColor: Colors.blue.shade700,
+                            backgroundColor: Colors.blue.shade50,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            minimumSize: Size.zero,
                           ),
-                        ),
-                        const SizedBox(width: 6),
-                        Container(
-                          constraints: const BoxConstraints(minWidth: 110),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.green.shade50,
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: Colors.green, width: 2),
-                          ),
-                          child: Text(
-                            '$_inputValue 元',
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.w900,
-                              color: Colors.green,
+                          child: const Text(
+                            '查明细',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
                             ),
                           ),
                         ),
-                      ],
-                    ),
+                    ],
                   ),
-                  if (_selectedVegetable.isNotEmpty)
-                    TextButton(
-                      onPressed: () => _navigateToDetail(_selectedVegetable),
-                      style: TextButton.styleFrom(
-                        foregroundColor: Colors.blue.shade700,
-                        backgroundColor: Colors.blue.shade50,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        minimumSize: Size.zero,
-                      ),
-                      child: const Text(
-                        '查明细',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
+                ),
 
-            // 自适应大号数字键盘
-            Expanded(
-              child: NumPad(
-                onKeyTap: _onKeyTap,
-                onBackspace: _onBackspace,
-                onClear: _onClear,
-                onConfirm: _onConfirm,
-                isSubmitting: _isSaving,
-              ),
+                // 自适应大号数字键盘
+                Expanded(
+                  child: NumPad(
+                    onKeyTap: _onKeyTap,
+                    onBackspace: _onBackspace,
+                    onClear: _onClear,
+                    onConfirm: _onConfirm,
+                    isSubmitting: _isSaving,
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
           ),
-          // 中部悬浮提示栏（不遮挡底部键盘，支持连续记账）
+          // 顶部悬浮提示栏（完全不遮挡菜品卡片、输入框与底部键盘）
           _buildFloatingNotice(),
         ],
       ),
@@ -751,80 +801,83 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget _buildFloatingNotice() {
     final visible = _noticeMessage != null;
     final bgColor =
-        _noticeIsWarning ? Colors.orange.shade800 : Colors.green.shade700;
+        _noticeIsWarning ? Colors.orange.shade800 : Colors.green.shade800;
 
-    return Align(
-      alignment: const Alignment(0, -0.06),
-      child: IgnorePointer(
-        ignoring: !visible,
-        child: AnimatedOpacity(
-          opacity: visible ? 1.0 : 0.0,
-          duration: const Duration(milliseconds: 180),
-          child: AnimatedScale(
-            scale: visible ? 1.0 : 0.92,
+    return SafeArea(
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: IgnorePointer(
+          ignoring: !visible,
+          child: AnimatedOpacity(
+            opacity: visible ? 1.0 : 0.0,
             duration: const Duration(milliseconds: 180),
-            curve: Curves.easeOut,
-            child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 24),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              decoration: BoxDecoration(
-                color: bgColor.withOpacity(0.95),
-                borderRadius: BorderRadius.circular(24),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.22),
-                    blurRadius: 16,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    _noticeIsWarning
-                        ? Icons.info_outline_rounded
-                        : Icons.check_circle_rounded,
-                    color: Colors.white,
-                    size: 22,
-                  ),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      _noticeMessage ?? '',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w600,
+            child: AnimatedSlide(
+              offset: visible ? Offset.zero : const Offset(0, -0.35),
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOut,
+              child: Container(
+                margin: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                decoration: BoxDecoration(
+                  color: bgColor.withOpacity(0.96),
+                  borderRadius: BorderRadius.circular(24),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.24),
+                      blurRadius: 14,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      _noticeIsWarning
+                          ? Icons.info_outline_rounded
+                          : Icons.check_circle_rounded,
+                      color: Colors.white,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        _noticeMessage ?? '',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
-                  ),
-                  if (_noticeAction != null && _noticeActionLabel != null) ...[
-                    const SizedBox(width: 12),
-                    Material(
-                      color: Colors.white.withOpacity(0.22),
-                      borderRadius: BorderRadius.circular(14),
-                      child: InkWell(
-                        onTap: _noticeAction,
+                    if (_noticeAction != null && _noticeActionLabel != null) ...[
+                      const SizedBox(width: 10),
+                      Material(
+                        color: Colors.white.withOpacity(0.22),
                         borderRadius: BorderRadius.circular(14),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 5,
-                          ),
-                          child: Text(
-                            _noticeActionLabel!,
-                            style: TextStyle(
-                              color: Colors.yellow.shade200,
-                              fontSize: 15,
-                              fontWeight: FontWeight.bold,
+                        child: InkWell(
+                          onTap: _noticeAction,
+                          borderRadius: BorderRadius.circular(14),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 4,
+                            ),
+                            child: Text(
+                              _noticeActionLabel!,
+                              style: TextStyle(
+                                color: Colors.yellow.shade200,
+                                fontSize: 15,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
@@ -838,17 +891,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: Colors.white, size: 22),
-            const SizedBox(width: 4),
+            Icon(icon, color: Colors.white, size: 20),
+            const SizedBox(width: 3),
             Text(
               label,
               style: const TextStyle(
                 color: Colors.white,
-                fontSize: 15,
+                fontSize: 14,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -889,28 +942,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ),
           child: Row(
             children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: isSelected ? Colors.green : Colors.grey.shade300,
-                    width: 2,
-                  ),
-                ),
-                child: ClipOval(
-                  child: Container(
-                    color: Colors.white,
-                    alignment: Alignment.center,
-                    child: Image.asset(
-                      veg.assetPath,
-                      width: 34,
-                      height: 34,
-                      fit: BoxFit.cover,
-                    ),
-                  ),
-                ),
+              VegetableAvatar(
+                vegetable: veg,
+                size: 38,
+                borderColor: isSelected ? Colors.green : Colors.grey.shade300,
+                borderWidth: 2,
               ),
               const SizedBox(width: 5),
               Expanded(
