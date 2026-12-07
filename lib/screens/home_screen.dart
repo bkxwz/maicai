@@ -771,16 +771,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             child: Container(
                               padding: const EdgeInsets.fromLTRB(8, 5, 10, 5),
                               decoration: BoxDecoration(
-                                color: Colors.amber.shade300,
-                                borderRadius: BorderRadius.circular(18),
+                                gradient: const LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: [
+                                    Color(0xFFE53935),
+                                    Color(0xFFB71C1C),
+                                  ],
+                                ),
+                                borderRadius: BorderRadius.circular(20),
                                 border: Border.all(
-                                  color: Colors.white,
+                                  color: const Color(0xFFFFD54F),
                                   width: 2,
                                 ),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: Colors.black.withOpacity(0.18),
-                                    blurRadius: 6,
+                                    color: const Color(0xFFFFB300)
+                                        .withOpacity(0.35),
+                                    blurRadius: 8,
                                     offset: const Offset(0, 2),
                                   ),
                                 ],
@@ -794,32 +802,39 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                       vertical: 2,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: Colors.green.shade800,
+                                      color: const Color(0xFFFFD54F),
                                       borderRadius: BorderRadius.circular(10),
                                     ),
                                     child: Text(
                                       _isViewingToday ? '今日' : '当日',
                                       style: const TextStyle(
                                         fontSize: 12,
-                                        fontWeight: FontWeight.bold,
-                                        color: Colors.white,
+                                        fontWeight: FontWeight.w900,
+                                        color: Color(0xFF8B0000),
                                       ),
                                     ),
                                   ),
                                   const SizedBox(width: 6),
                                   Text(
-                                    '${formatAmount(total)} 元',
-                                    style: TextStyle(
-                                      fontSize: 20,
+                                    '¥${formatAmount(total)}',
+                                    style: const TextStyle(
+                                      fontSize: 21,
                                       fontWeight: FontWeight.w900,
-                                      color: Colors.brown.shade900,
+                                      color: Color(0xFFFFF176),
+                                      shadows: [
+                                        Shadow(
+                                          color: Color(0x55000000),
+                                          blurRadius: 4,
+                                          offset: Offset(0, 1),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                   const SizedBox(width: 2),
-                                  Icon(
+                                  const Icon(
                                     Icons.chevron_right,
                                     size: 20,
-                                    color: Colors.brown.shade800,
+                                    color: Color(0xFFFFD54F),
                                   ),
                                 ],
                               ),

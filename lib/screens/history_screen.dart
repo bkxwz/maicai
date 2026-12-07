@@ -45,7 +45,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
   double _periodTotal = 0;
   int _periodTxCount = 0;
   String _periodTitle = '';
-  String _dateRangeLabel = '';
   String? _comparisonText;
   bool _comparisonIsUp = true;
 
@@ -132,14 +131,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
     List<Transaction> filteredTx;
     String title;
-    String rangeLabel;
     String? comparisonText;
     var comparisonIsUp = true;
 
     if (_granularity == _IncomeGranularity.all) {
       filteredTx = _allTransactions;
       title = '全部历史';
-      rangeLabel = '';
     } else {
       final (start, end) = _computeBounds(_granularity, _periodOffset);
       final startKey = formatDateKey(start);
@@ -156,18 +153,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
       final showYear = _granularity == _IncomeGranularity.year ||
           start.year != today.year ||
           end.year != today.year;
-      rangeLabel =
-          '${_formatShortDate(start, showYear: showYear)} 至 ${_formatShortDate(end, showYear: showYear)}';
 
       switch (_granularity) {
         case _IncomeGranularity.week:
-          if (_periodOffset == 0) {
-            title = '本周';
-          } else if (_periodOffset == -1) {
-            title = '上周';
-          } else {
-            title = '${-_periodOffset}周前';
-          }
+          title =
+              '${_formatShortDate(start, showYear: showYear)} - ${_formatShortDate(end, showYear: showYear)}';
           break;
         case _IncomeGranularity.month:
           title = '${start.year}年${start.month}月';
@@ -176,7 +166,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
           title = '${start.year}年';
           break;
         case _IncomeGranularity.custom:
-          title = '自定义日期';
+          title =
+              '${_formatShortDate(start, showYear: showYear)} - ${_formatShortDate(end, showYear: showYear)}';
           break;
         case _IncomeGranularity.all:
           title = '全部历史';
@@ -256,10 +247,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
       if (records.isNotEmpty) {
         final earliest = DateTime.parse(records.last.date);
         final latest = DateTime.parse(records.first.date);
-        rangeLabel =
-            '${_formatShortDate(earliest, showYear: true)} 至 ${_formatShortDate(latest, showYear: true)}';
+        title =
+            '${_formatShortDate(earliest, showYear: true)} - ${_formatShortDate(latest, showYear: true)}';
       } else {
-        rangeLabel = '暂无历史记录';
+        title = '全部历史';
       }
     }
 
@@ -269,7 +260,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
       _vegetableStats = stats;
       _filteredRecords = records;
       _periodTitle = title;
-      _dateRangeLabel = rangeLabel;
       _comparisonText = comparisonText;
       _comparisonIsUp = comparisonIsUp;
       _isLoading = false;
@@ -592,7 +582,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     margin: EdgeInsets.symmetric(horizontal: canStep ? 8 : 0),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
-                      vertical: 7,
+                      vertical: 10,
                     ),
                     decoration: BoxDecoration(
                       color: Colors.white.withOpacity(0.18),
@@ -601,13 +591,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
                         color: Colors.white.withOpacity(0.35),
                       ),
                     ),
-                    child: Column(
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
                               _periodTitle,
                               style: const TextStyle(
                                 fontSize: 16,
@@ -615,25 +605,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
                                 color: Colors.white,
                               ),
                             ),
-                            const SizedBox(width: 4),
-                            const Icon(
-                              Icons.calendar_month_rounded,
-                              size: 16,
-                              color: Colors.white70,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 2),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            _dateRangeLabel,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              color: Colors.white,
-                              fontWeight: FontWeight.w500,
-                            ),
                           ),
+                        ),
+                        const SizedBox(width: 5),
+                        const Icon(
+                          Icons.calendar_month_rounded,
+                          size: 16,
+                          color: Colors.white70,
                         ),
                       ],
                     ),
@@ -683,67 +661,158 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
           const SizedBox(height: 12),
 
-          // 醒目金色总额卡片 + 大白话环比
+          // 红金暴富风格总额大卡
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+            clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
-              color: Colors.amber.shade300,
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color(0xFFE53935),
+                  Color(0xFFC62828),
+                  Color(0xFF9A1010),
+                ],
+              ),
               borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: Colors.white, width: 2.5),
+              border: Border.all(color: const Color(0xFFFFD54F), width: 2.5),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.18),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
+                  color: const Color(0xFFFFB300).withOpacity(0.35),
+                  blurRadius: 14,
+                  offset: const Offset(0, 5),
                 ),
               ],
             ),
-            child: Column(
+            child: Stack(
               children: [
-                FittedBox(
-                  fit: BoxFit.scaleDown,
+                // 右上角招财金元宝/¥淡金水印装饰
+                Positioned(
+                  right: -12,
+                  top: -18,
                   child: Text(
-                    '${formatAmount(_periodTotal)} 元',
+                    '¥',
                     style: TextStyle(
-                      fontSize: 42,
+                      fontSize: 112,
                       fontWeight: FontWeight.w900,
-                      color: Colors.brown.shade900,
+                      color: const Color(0xFFFFD54F).withOpacity(0.14),
                     ),
                   ),
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  '共 ${_filteredRecords.length} 天 · $_periodTxCount 笔收入',
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: Colors.brown.shade800,
-                    fontWeight: FontWeight.w600,
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 14,
                   ),
-                ),
-                if (_comparisonText != null) ...[
-                  const SizedBox(height: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: _comparisonIsUp
-                          ? Colors.green.shade800
-                          : Colors.deepOrange.shade700,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      _comparisonText!,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
+                  child: Column(
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFFD54F).withOpacity(0.22),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color:
+                                    const Color(0xFFFFE082).withOpacity(0.6),
+                              ),
+                            ),
+                            child: const Text(
+                              '💰 财源广进 · 总进账',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFFFFECB3),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
+                      const SizedBox(height: 6),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.baseline,
+                          textBaseline: TextBaseline.alphabetic,
+                          children: [
+                            const Text(
+                              '¥ ',
+                              style: TextStyle(
+                                fontSize: 28,
+                                fontWeight: FontWeight.w900,
+                                color: Color(0xFFFFD54F),
+                              ),
+                            ),
+                            Text(
+                              formatAmount(_periodTotal),
+                              style: const TextStyle(
+                                fontSize: 46,
+                                fontWeight: FontWeight.w900,
+                                color: Color(0xFFFFF176),
+                                shadows: [
+                                  Shadow(
+                                    color: Color(0x66000000),
+                                    blurRadius: 6,
+                                    offset: Offset(0, 2),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const Text(
+                              ' 元',
+                              style: TextStyle(
+                                fontSize: 22,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFFFFE082),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '共 ${_filteredRecords.length} 天 · $_periodTxCount 笔收入',
+                        style: const TextStyle(
+                          fontSize: 14,
+                          color: Color(0xFFFFECB3),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (_comparisonText != null) ...[
+                        const SizedBox(height: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _comparisonIsUp
+                                ? const Color(0xFFFFD54F)
+                                : Colors.black.withOpacity(0.28),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Text(
+                            _comparisonText!,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                              color: _comparisonIsUp
+                                  ? const Color(0xFF8B0000)
+                                  : const Color(0xFFFFE082),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
-                ],
+                ),
               ],
             ),
           ),
