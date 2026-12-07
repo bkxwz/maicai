@@ -54,5 +54,12 @@ void main() {
       expect(amountToChineseSpeech(0.5), '零点五元');
       expect(amountToChineseSpeech(10000), '一万元');
     });
+
+    test('maps amounts to offline Cantonese audio token sequence', () {
+      expect(amountToSpeechTokens(18), ['10', '8', 'yuan']);
+      expect(amountToSpeechTokens(26), ['2', '10', '6', 'yuan']);
+      expect(amountToSpeechTokens(25.8), ['2', '10', '5', 'dot', '8', 'yuan']);
+      expect(amountToSpeechTokens(105), ['1', '100', '0', '5', 'yuan']);
+    });
   });
 }

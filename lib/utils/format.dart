@@ -123,3 +123,35 @@ String amountToChineseSpeech(double amount) {
   }
   return '$intSpeech点${decBuffer.toString()}元';
 }
+
+const _charToToken = <String, String>{
+  '零': '0',
+  '一': '1',
+  '二': '2',
+  '三': '3',
+  '四': '4',
+  '五': '5',
+  '六': '6',
+  '七': '7',
+  '八': '8',
+  '九': '9',
+  '十': '10',
+  '百': '100',
+  '千': '1000',
+  '万': '10000',
+  '点': 'dot',
+  '元': 'yuan',
+};
+
+/// 将金额转换为离线粤语音频片段标识列表，如 18 -> ['10', '8', 'yuan']
+List<String> amountToSpeechTokens(double amount) {
+  final speech = amountToChineseSpeech(amount);
+  final tokens = <String>[];
+  for (final ch in speech.split('')) {
+    final token = _charToToken[ch];
+    if (token != null) {
+      tokens.add(token);
+    }
+  }
+  return tokens;
+}
