@@ -220,11 +220,15 @@ class UpdateDownloadState {
   }
 }
 
+class UpdateNotFoundException implements Exception {
+  const UpdateNotFoundException();
+}
+
 /// 应用内升级服务（检测 GitHub Releases + flutter_app_update 原生前后台下载与安装）
 class UpdateService {
   static const String repoOwner = 'bkxwz';
   static const String repoName = 'maicai';
-  static const String fallbackVersionName = '2.2.0';
+  static const String fallbackVersionName = '2.3.0';
 
   static const String latestReleaseApiUrl =
       'https://api.github.com/repos/$repoOwner/$repoName/releases/latest';
@@ -420,7 +424,15 @@ class UpdateService {
     }
 
     final fetcher = httpGet ?? _defaultHttpGet;
-    final body = await _fetchLatestReleaseBody(fetcher);
+    final fetchResult = await _fetchLatestReleaseBody(fetcher);
+    if (fetchResult.notFound) {
+      await prefs.setInt(_lastCheckMsKey, now.millisecondsSinceEpoch);
+      return UpdateCheckResult(
+        status: UpdateCheckStatus.upToDate,
+        currentVersion: currentVersion,
+      );
+    }
+    final body = fetchResult.body;
     if (body == null) {
       return UpdateCheckResult(
         status: UpdateCheckStatus.error,
@@ -482,7 +494,9 @@ class UpdateService {
     }
   }
 
-  static Future<String?> _fetchLatestReleaseBody(HttpGetFn fetcher) async {
+  static Future<({String? body, bool notFound})> _fetchLatestReleaseBody(
+    HttpGetFn fetcher,
+  ) async {
     final endpoints = <Uri>[
       Uri.parse(latestReleaseApiUrl),
       Uri.parse('https://gh-proxy.com/$latestReleaseApiUrl'),
@@ -491,13 +505,15 @@ class UpdateService {
       try {
         final text = await fetcher(uri, const Duration(seconds: 8));
         if (text.trim().isNotEmpty) {
-          return text;
+          return (body: text, notFound: false);
         }
+      } on UpdateNotFoundException {
+        return (body: null, notFound: true);
       } catch (_) {
         // 尝试下一个数据源
       }
     }
-    return null;
+    return (body: null, notFound: false);
   }
 
   static Future<String> _defaultHttpGet(Uri uri, Duration timeout) async {
@@ -513,6 +529,9 @@ class UpdateService {
         'GuaCaiBao-App',
       );
       final response = await request.close().timeout(timeout);
+      if (response.statusCode == HttpStatus.notFound) {
+        throw const UpdateNotFoundException();
+      }
       if (response.statusCode != HttpStatus.ok) {
         throw HttpException('HTTP ${response.statusCode}', uri: uri);
       }

@@ -184,6 +184,18 @@ void main() {
       expect(second.status, UpdateCheckStatus.throttled);
     });
 
+    test('treats HTTP 404 (no release yet) as upToDate', () async {
+      final result = await UpdateService.checkForUpdate(
+        manual: true,
+        currentVersionOverride: '2.3.0',
+        isAndroidOverride: true,
+        httpGet: (_, __) async => throw const UpdateNotFoundException(),
+      );
+
+      expect(result.status, UpdateCheckStatus.upToDate);
+      expect(result.hasUpdate, isFalse);
+    });
+
     test('returns error when all endpoints fail', () async {
       final result = await UpdateService.checkForUpdate(
         manual: true,
