@@ -18,6 +18,7 @@ dependencies:
   audioplayers: 6.0.0
   image_picker: ^1.1.2
   file_picker: 8.0.7
+  flutter_app_update: 3.2.4
 
 dev_dependencies:
   flutter_test:
