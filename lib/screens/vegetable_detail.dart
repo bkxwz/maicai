@@ -5,7 +5,6 @@ import '../services/sound_service.dart';
 import '../services/storage_service.dart';
 import '../services/vegetable_service.dart';
 import '../utils/format.dart';
-import '../utils/lunar_helper.dart';
 import '../widgets/vegetable_avatar.dart';
 
 enum _DateRangeMode { thisMonth, lastWeek, lastMonth, custom }
@@ -315,16 +314,13 @@ class _VegetableDetailScreenState extends State<VegetableDetailScreen> {
 
   String _formatDate(String dateStr) {
     final date = DateTime.parse(dateStr);
+    const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+    final weekday = weekdays[date.weekday % 7];
     final now = DateTime.now();
     if (date.year != now.year) {
-      return '${date.year}年${date.month}月${date.day}日';
+      return '${date.year}年${date.month}月${date.day}日 $weekday';
     }
-    return '${date.month}月${date.day}日';
-  }
-
-  String _getLunarDate(String dateStr) {
-    final date = DateTime.parse(dateStr);
-    return LunarHelper.getLunarDate(date);
+    return '${date.month}月${date.day}日 $weekday';
   }
 
   String _formatDateRange() {
@@ -557,11 +553,6 @@ class _VegetableDetailScreenState extends State<VegetableDetailScreen> {
                   fontWeight: FontWeight.bold,
                   color: Colors.green,
                 ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                _getLunarDate(date),
-                style: TextStyle(fontSize: 13, color: Colors.grey.shade500),
               ),
               const Spacer(),
               Text(

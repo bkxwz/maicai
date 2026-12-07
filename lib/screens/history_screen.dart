@@ -6,8 +6,22 @@ import '../services/sound_service.dart';
 import '../services/storage_service.dart';
 import '../services/vegetable_service.dart';
 import '../utils/format.dart';
-import '../utils/lunar_helper.dart';
 import '../widgets/vegetable_avatar.dart';
+import 'vegetable_detail.dart';
+
+enum _IncomePeriod { thisMonth, thisWeek, thisYear, all }
+
+class _VegetableStat {
+  final VegetableInfo info;
+  final double amount;
+  final int count;
+
+  const _VegetableStat({
+    required this.info,
+    required this.amount,
+    required this.count,
+  });
+}
 
 class HistoryScreen extends StatefulWidget {
   const HistoryScreen({super.key});
@@ -17,74 +31,130 @@ class HistoryScreen extends StatefulWidget {
 }
 
 class _HistoryScreenState extends State<HistoryScreen> {
-  List<DailyRecord> _records = [];
-  List<VegetableInfo> _displayVegetables = [];
+  _IncomePeriod _period = _IncomePeriod.thisMonth;
+  List<Transaction> _allTransactions = [];
   Map<String, VegetableInfo> _vegetableMap = {};
-  double _grandTotal = 0;
-  Map<String, double> _totalsByVegetable = {};
   bool _isLoading = true;
+
+  List<DailyRecord> _filteredRecords = [];
+  List<_VegetableStat> _vegetableStats = [];
+  double _periodTotal = 0;
+  int _periodTxCount = 0;
 
   @override
   void initState() {
     super.initState();
-    _loadRecords();
+    _loadData();
   }
 
-  Future<void> _loadRecords() async {
+  Future<void> _loadData() async {
     final configured = await VegetableService.getVegetables();
-    final records = await StorageService.getAllRecords();
+    final transactions = await StorageService.getAllTransactions();
 
-    final vegList = List<VegetableInfo>.from(configured);
-    final seen = vegList.map((v) => v.name).toSet();
-
-    for (final record in records) {
-      for (final entry in record.amounts.entries) {
-        if (entry.value > 0 && seen.add(entry.key)) {
-          vegList.add(VegetableConfig.fallbackForName(entry.key));
-        }
-      }
-    }
-
-    var totalCents = 0;
-    final vegCents = <String, int>{
-      for (final v in vegList) v.name: 0,
+    final map = <String, VegetableInfo>{
+      for (final v in configured) v.name: v,
     };
-
-    for (final record in records) {
-      for (final v in vegList) {
-        final cents = amountToCents(record.getVegetableAmount(v.name));
-        vegCents[v.name] = (vegCents[v.name] ?? 0) + cents;
-        totalCents += cents;
-      }
+    for (final t in transactions) {
+      map.putIfAbsent(t.vegetable, () => VegetableConfig.fallbackForName(t.vegetable));
     }
 
     if (!mounted) return;
+    _allTransactions = transactions;
+    _vegetableMap = map;
+    _recomputeForPeriod();
+  }
+
+  void _recomputeForPeriod() {
+    final now = DateTime.now();
+    String? startKey;
+    switch (_period) {
+      case _IncomePeriod.thisMonth:
+        startKey = formatDateKey(DateTime(now.year, now.month, 1));
+        break;
+      case _IncomePeriod.thisWeek:
+        // 本周一至今天
+        final monday = now.subtract(Duration(days: now.weekday - 1));
+        startKey = formatDateKey(DateTime(monday.year, monday.month, monday.day));
+        break;
+      case _IncomePeriod.thisYear:
+        startKey = formatDateKey(DateTime(now.year, 1, 1));
+        break;
+      case _IncomePeriod.all:
+        startKey = null;
+        break;
+    }
+
+    final filteredTx = startKey == null
+        ? _allTransactions
+        : _allTransactions
+            .where((t) => t.date.compareTo(startKey!) >= 0)
+            .toList();
+
+    var totalCents = 0;
+    final vegCents = <String, int>{};
+    final vegCounts = <String, int>{};
+    final dailyCentsMap = <String, Map<String, int>>{};
+
+    for (final t in filteredTx) {
+      final cents = amountToCents(t.amount);
+      totalCents += cents;
+      vegCents[t.vegetable] = (vegCents[t.vegetable] ?? 0) + cents;
+      vegCounts[t.vegetable] = (vegCounts[t.vegetable] ?? 0) + 1;
+
+      final dayMap = dailyCentsMap.putIfAbsent(t.date, () => <String, int>{});
+      dayMap[t.vegetable] = (dayMap[t.vegetable] ?? 0) + cents;
+    }
+
+    final stats = vegCents.entries
+        .where((e) => e.value > 0)
+        .map(
+          (e) => _VegetableStat(
+            info: _vegetableMap[e.key] ?? VegetableConfig.fallbackForName(e.key),
+            amount: centsToAmount(e.value),
+            count: vegCounts[e.key] ?? 0,
+          ),
+        )
+        .toList()
+      ..sort((a, b) => b.amount.compareTo(a.amount));
+
+    final records = dailyCentsMap.entries.map((entry) {
+      return DailyRecord(
+        date: entry.key,
+        amounts: {
+          for (final kv in entry.value.entries) kv.key: centsToAmount(kv.value),
+        },
+      );
+    }).toList()
+      ..sort((a, b) => b.date.compareTo(a.date));
+
     setState(() {
-      _records = records;
-      _displayVegetables = vegList;
-      _vegetableMap = {for (final v in vegList) v.name: v};
-      _grandTotal = centsToAmount(totalCents);
-      _totalsByVegetable = {
-        for (final entry in vegCents.entries)
-          entry.key: centsToAmount(entry.value),
-      };
+      _periodTotal = centsToAmount(totalCents);
+      _periodTxCount = filteredTx.length;
+      _vegetableStats = stats;
+      _filteredRecords = records;
       _isLoading = false;
     });
   }
 
-  String _formatDate(String dateStr) {
-    final date = DateTime.parse(dateStr);
-    return '${date.year}年${date.month}月${date.day}日';
+  void _selectPeriod(_IncomePeriod period) {
+    if (_period == period) return;
+    SoundService.playKeyClick();
+    _period = period;
+    _recomputeForPeriod();
   }
 
-  String _getLunarDate(String dateStr) {
+  String _formatDateWithWeekday(String dateStr) {
     final date = DateTime.parse(dateStr);
-    return LunarHelper.getLunarDate(date);
+    const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+    final weekday = weekdays[date.weekday % 7];
+    final now = DateTime.now();
+    if (date.year != now.year) {
+      return '${date.year}年${date.month}月${date.day}日 $weekday';
+    }
+    return '${date.month}月${date.day}日 $weekday';
   }
 
-  bool _isToday(String dateStr) {
-    return dateStr == formatDateKey(DateTime.now());
-  }
+  bool _isToday(String dateStr) => dateStr == formatDateKey(DateTime.now());
 
   Future<void> _exportSummary() async {
     try {
@@ -96,6 +166,16 @@ class _HistoryScreenState extends State<HistoryScreen> {
         );
       }
     }
+  }
+
+  Future<void> _openVegetableDetail(String vegetable) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => VegetableDetailScreen(vegetable: vegetable),
+      ),
+    );
+    await _loadData();
   }
 
   Future<void> _showDayTransactions(DailyRecord record) async {
@@ -126,7 +206,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            '${_formatDate(record.date)} 明细',
+                            '${_formatDateWithWeekday(record.date)} 明细',
                             style: const TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.bold,
@@ -187,7 +267,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                                     setSheetState(() {
                                       list.removeWhere((e) => e.id == t.id);
                                     });
-                                    await _loadRecords();
+                                    await _loadData();
                                   },
                                 ),
                               );
@@ -208,9 +288,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Colors.grey.shade100,
       appBar: AppBar(
         title: const Text(
-          '历史记录',
+          '总收入',
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 22),
         ),
         centerTitle: true,
@@ -226,335 +307,359 @@ class _HistoryScreenState extends State<HistoryScreen> {
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : Column(
+          : ListView(
+              padding: EdgeInsets.zero,
               children: [
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(20),
-                  color: Colors.green,
-                  child: Column(
-                    children: [
-                      const Text(
-                        '累计总收入',
-                        style: TextStyle(fontSize: 18, color: Colors.white70),
-                      ),
-                      const SizedBox(height: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 32,
-                          vertical: 12,
+                _buildSummaryHeader(),
+                if (_filteredRecords.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 64),
+                    child: Column(
+                      children: [
+                        Icon(
+                          Icons.inbox,
+                          size: 64,
+                          color: Colors.grey.shade400,
                         ),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(30),
-                        ),
-                        child: Text(
-                          '${formatAmount(_grandTotal)} 元',
-                          style: const TextStyle(
-                            fontSize: 38,
-                            fontWeight: FontWeight.w900,
-                            color: Colors.green,
+                        const SizedBox(height: 12),
+                        Text(
+                          '该时段暂无收入记录',
+                          style: TextStyle(
+                            fontSize: 18,
+                            color: Colors.grey.shade600,
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '共 ${_records.length} 天有记录',
-                        style: const TextStyle(
-                          fontSize: 14,
-                          color: Colors.white70,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.2),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Wrap(
-                          alignment: WrapAlignment.spaceEvenly,
-                          spacing: 14,
-                          runSpacing: 8,
-                          children: _displayVegetables
-                              .map(
-                                (v) => _buildTotalItem(
-                                  v.name,
-                                  _totalsByVegetable[v.name] ?? 0,
-                                ),
-                              )
-                              .toList(),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: _records.isEmpty
-                      ? Center(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.inbox,
-                                size: 64,
-                                color: Colors.grey.shade400,
-                              ),
-                              const SizedBox(height: 16),
-                              Text(
-                                '暂无历史记录',
-                                style: TextStyle(
-                                  fontSize: 18,
-                                  color: Colors.grey.shade600,
-                                ),
-                              ),
-                            ],
-                          ),
-                        )
-                      : ListView.builder(
-                          padding: const EdgeInsets.all(16),
-                          itemCount: _records.length,
-                          itemBuilder: (context, index) {
-                            return _buildDayCard(_records[index]);
-                          },
-                        ),
-                ),
+                      ],
+                    ),
+                  )
+                else ...[
+                  _buildSectionTitle('各菜品收入', '点菜品看明细'),
+                  ..._vegetableStats.map(_buildVegetableRankCard),
+                  const SizedBox(height: 8),
+                  _buildSectionTitle('每日明细', '点日期查/删单笔'),
+                  ..._filteredRecords.map(_buildDayCard),
+                  const SizedBox(height: 24),
+                ],
               ],
             ),
     );
   }
 
-  Widget _buildDayCard(DailyRecord record) {
-    final isToday = _isToday(record.date);
-    final hasRecord = record.total > 0;
+  Widget _buildSummaryHeader() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
+      decoration: const BoxDecoration(
+        color: Colors.green,
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(22)),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              _buildPeriodTab('本月', _IncomePeriod.thisMonth),
+              const SizedBox(width: 8),
+              _buildPeriodTab('本周', _IncomePeriod.thisWeek),
+              const SizedBox(width: 8),
+              _buildPeriodTab('本年', _IncomePeriod.thisYear),
+              const SizedBox(width: 8),
+              _buildPeriodTab('全部', _IncomePeriod.all),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(30),
+            ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                '${formatAmount(_periodTotal)} 元',
+                style: const TextStyle(
+                  fontSize: 38,
+                  fontWeight: FontWeight.w900,
+                  color: Colors.green,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '共 ${_filteredRecords.length} 天 · $_periodTxCount 笔',
+            style: const TextStyle(
+              fontSize: 15,
+              color: Colors.white,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
-    // 每日卡片展示：优先展示当天有金额的菜品，加上当前配置的菜品（按 3 列分行）
-    final cardVegs = <VegetableInfo>[];
-    final seen = <String>{};
-    for (final v in _displayVegetables) {
-      final amt = record.getVegetableAmount(v.name);
-      if (amt > 0 || cardVegs.length < 5) {
-        if (seen.add(v.name)) {
-          cardVegs.add(v);
-        }
-      }
-    }
+  Widget _buildPeriodTab(String label, _IncomePeriod period) {
+    final active = _period == period;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => _selectPeriod(period),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 9),
+          decoration: BoxDecoration(
+            color: active ? Colors.white : Colors.white.withOpacity(0.18),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Center(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: active ? Colors.green.shade700 : Colors.white,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
-    final rows = <List<VegetableInfo>>[];
-    for (var i = 0; i < cardVegs.length; i += 3) {
-      final end = (i + 3).clamp(0, cardVegs.length);
-      rows.add(cardVegs.sublist(i, end));
-    }
+  Widget _buildSectionTitle(String title, String hint) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: Colors.black87,
+            ),
+          ),
+          Text(
+            hint,
+            style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildVegetableRankCard(_VegetableStat stat) {
+    final maxAmount =
+        _vegetableStats.isNotEmpty ? _vegetableStats.first.amount : 1.0;
+    final ratio =
+        maxAmount > 0 ? (stat.amount / maxAmount).clamp(0.06, 1.0) : 0.0;
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: isToday ? Border.all(color: Colors.green, width: 2.5) : null,
+        borderRadius: BorderRadius.circular(14),
         boxShadow: [
           BoxShadow(
-            color: hasRecord
-                ? Colors.green.withOpacity(0.15)
-                : Colors.black.withOpacity(0.08),
-            blurRadius: hasRecord ? 10 : 8,
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 6,
             offset: const Offset(0, 2),
           ),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(14),
         child: InkWell(
-          onTap: () => _showDayTransactions(record),
-          child: Column(
-            children: [
-              // 头部
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(14),
-                color: hasRecord
-                    ? (isToday ? Colors.green : Colors.green.shade50)
-                    : Colors.grey.shade50,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Row(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () => _openVegetableDetail(stat.info.name),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: [
+                VegetableAvatar(
+                  vegetable: stat.info,
+                  size: 46,
+                  borderColor: Colors.green.shade300,
+                  borderWidth: 2,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
                         children: [
-                          if (isToday)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 2,
-                              ),
-                              margin: const EdgeInsets.only(right: 6),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: const Text(
-                                '今天',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.green,
-                                ),
-                              ),
+                          Text(
+                            stat.info.name,
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.black87,
                             ),
-                          Icon(
-                            Icons.calendar_today,
-                            size: 18,
-                            color: hasRecord
-                                ? (isToday ? Colors.white : Colors.green)
-                                : Colors.grey,
                           ),
                           const SizedBox(width: 8),
-                          Flexible(
-                            child: Text(
-                              _formatDate(record.date),
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                                color: hasRecord
-                                    ? (isToday
-                                        ? Colors.white
-                                        : Colors.green.shade700)
-                                    : Colors.grey,
-                              ),
-                              overflow: TextOverflow.ellipsis,
+                          Text(
+                            '${stat.count} 笔',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: Colors.grey.shade600,
                             ),
                           ),
                         ],
+                      ),
+                      const SizedBox(height: 6),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(
+                          value: ratio,
+                          minHeight: 7,
+                          backgroundColor: Colors.grey.shade200,
+                          color: Colors.green,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Text(
+                  '${formatAmount(stat.amount)} 元',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w900,
+                    color: Colors.green.shade700,
+                  ),
+                ),
+                const SizedBox(width: 2),
+                Icon(Icons.chevron_right, color: Colors.grey.shade400),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDayCard(DailyRecord record) {
+    final isToday = _isToday(record.date);
+
+    // 仅展示当天实际卖出的菜品（按金额降序），告别满屏 0 元
+    final soldEntries = record.amounts.entries
+        .where((e) => e.value > 0)
+        .toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: isToday ? Border.all(color: Colors.green, width: 2) : null,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () => _showDayTransactions(record),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    if (isToday)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        margin: const EdgeInsets.only(right: 6),
+                        decoration: BoxDecoration(
+                          color: Colors.green,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Text(
+                          '今天',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    Expanded(
+                      child: Text(
+                        _formatDateWithWeekday(record.date),
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.black87,
+                        ),
                       ),
                     ),
                     Text(
                       '${formatAmount(record.total)} 元',
                       style: TextStyle(
-                        fontSize: 18,
+                        fontSize: 20,
                         fontWeight: FontWeight.w900,
-                        color: hasRecord
-                            ? (isToday ? Colors.white : Colors.green.shade700)
-                            : Colors.grey,
+                        color: Colors.green.shade700,
                       ),
                     ),
                   ],
                 ),
-              ),
-              // 农历和菜品明细
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
-                color: Colors.white,
-                child: Column(
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          _getLunarDate(record.date),
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: Colors.grey.shade500,
-                          ),
+                if (soldEntries.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: soldEntries.map((entry) {
+                      final vegInfo = _vegetableMap[entry.key] ??
+                          VegetableConfig.fallbackForName(entry.key);
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
                         ),
-                        Text(
-                          '点此查看/删除明细 ›',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.green.shade600,
-                          ),
+                        decoration: BoxDecoration(
+                          color: Colors.green.shade50,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: Colors.green.shade200),
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    for (var r = 0; r < rows.length; r++) ...[
-                      if (r > 0) const SizedBox(height: 6),
-                      Row(
-                        children: [
-                          for (var i = 0; i < rows[r].length; i++) ...[
-                            if (i > 0) const SizedBox(width: 6),
-                            _buildVegetableItem(
-                              rows[r][i],
-                              record.getVegetableAmount(rows[r][i].name),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            VegetableAvatar(
+                              vegetable: vegInfo,
+                              size: 22,
+                              borderWidth: 1,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              '${entry.key} ${formatAmount(entry.value)}元',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.green.shade800,
+                              ),
                             ),
                           ],
-                        ],
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ],
+              ],
+            ),
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTotalItem(String name, double amount) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          name,
-          style: const TextStyle(fontSize: 12, color: Colors.white70),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          formatAmount(amount),
-          style: const TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w900,
-            color: Colors.white,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildVegetableItem(VegetableInfo veg, double amount) {
-    final hasAmount = amount > 0;
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-        decoration: BoxDecoration(
-          color: hasAmount ? Colors.green.shade50 : Colors.grey.shade100,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Column(
-          children: [
-            VegetableAvatar(
-              vegetable: veg,
-              size: 36,
-              borderColor:
-                  hasAmount ? Colors.green.shade300 : Colors.grey.shade300,
-              borderWidth: 1.5,
-            ),
-            const SizedBox(height: 2),
-            Text(
-              veg.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: hasAmount ? FontWeight.bold : FontWeight.normal,
-                color: hasAmount ? Colors.green.shade700 : Colors.grey,
-              ),
-            ),
-            const SizedBox(height: 1),
-            Text(
-              formatAmount(amount),
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w900,
-                color: hasAmount ? Colors.green : Colors.grey,
-              ),
-            ),
-          ],
         ),
       ),
     );
