@@ -48,6 +48,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    SoundService.init();
     SpeechService.init();
     _loadData();
   }
@@ -64,7 +65,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     bool isWarning = false,
     String? actionLabel,
     VoidCallback? onAction,
-    Duration duration = const Duration(milliseconds: 2500),
+    Duration duration = const Duration(milliseconds: 1500),
   }) {
     _noticeTimer?.cancel();
     if (!mounted) return;
@@ -188,7 +189,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _showFloatingNotice(
         message: '请先点选一种菜品再记账',
         isWarning: true,
-        duration: const Duration(seconds: 2),
+        duration: const Duration(milliseconds: 1300),
       );
       return;
     }
@@ -199,7 +200,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _showFloatingNotice(
         message: '请输入大于 0 的金额',
         isWarning: true,
-        duration: const Duration(milliseconds: 1600),
+        duration: const Duration(milliseconds: 1200),
       );
       return;
     }
@@ -233,7 +234,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _showFloatingNotice(
         message: '$vegetable +${formatAmount(amount)} 元',
         actionLabel: '撤销',
-        duration: const Duration(milliseconds: 2800),
+        duration: const Duration(milliseconds: 1600),
         onAction: () async {
           SoundService.playDelete();
           _hideFloatingNotice();
@@ -243,7 +244,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           _showFloatingNotice(
             message: '已撤销：$vegetable ${formatAmount(amount)} 元',
             isWarning: true,
-            duration: const Duration(seconds: 2),
+            duration: const Duration(milliseconds: 1300),
           );
         },
       );
@@ -687,30 +688,57 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           GestureDetector(
                             onTap: _showDayTransactionsSheet,
                             child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 6,
-                              ),
+                              padding: const EdgeInsets.fromLTRB(8, 5, 10, 5),
                               decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(16),
+                                color: Colors.amber.shade300,
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(
+                                  color: Colors.white,
+                                  width: 2,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withOpacity(0.18),
+                                    blurRadius: 6,
+                                    offset: const Offset(0, 2),
+                                  ),
+                                ],
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: Colors.green.shade800,
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(
+                                      _isViewingToday ? '今日' : '当日',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
                                   Text(
-                                    '${_isViewingToday ? '今日' : '当日'} ${formatAmount(total)} 元',
-                                    style: const TextStyle(
-                                      fontSize: 16,
+                                    '${formatAmount(total)} 元',
+                                    style: TextStyle(
+                                      fontSize: 20,
                                       fontWeight: FontWeight.w900,
-                                      color: Colors.green,
+                                      color: Colors.brown.shade900,
                                     ),
                                   ),
                                   const SizedBox(width: 2),
-                                  const Icon(
+                                  Icon(
                                     Icons.chevron_right,
-                                    size: 18,
-                                    color: Colors.green,
+                                    size: 20,
+                                    color: Colors.brown.shade800,
                                   ),
                                 ],
                               ),
@@ -824,81 +852,79 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final bgColor =
         _noticeIsWarning ? Colors.orange.shade800 : Colors.green.shade800;
 
-    return SafeArea(
-      child: Align(
-        alignment: Alignment.topCenter,
-        child: IgnorePointer(
-          ignoring: !visible,
-          child: AnimatedOpacity(
-            opacity: visible ? 1.0 : 0.0,
-            duration: const Duration(milliseconds: 180),
-            child: AnimatedSlide(
-              offset: visible ? Offset.zero : const Offset(0, -0.35),
-              duration: const Duration(milliseconds: 180),
-              curve: Curves.easeOut,
-              child: Container(
-                margin: const EdgeInsets.fromLTRB(16, 6, 16, 0),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                decoration: BoxDecoration(
-                  color: bgColor.withOpacity(0.96),
-                  borderRadius: BorderRadius.circular(24),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.24),
-                      blurRadius: 14,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      _noticeIsWarning
-                          ? Icons.info_outline_rounded
-                          : Icons.check_circle_rounded,
-                      color: Colors.white,
-                      size: 20,
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        _noticeMessage ?? '',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                        ),
+    // 位于屏幕中部偏上（九宫格区域上方居中），既在视线中心又绝不遮挡下方输入金额栏和数字键盘
+    return Align(
+      alignment: const Alignment(0, -0.28),
+      child: IgnorePointer(
+        ignoring: !visible,
+        child: AnimatedOpacity(
+          opacity: visible ? 1.0 : 0.0,
+          duration: const Duration(milliseconds: 160),
+          child: AnimatedScale(
+            scale: visible ? 1.0 : 0.92,
+            duration: const Duration(milliseconds: 160),
+            curve: Curves.easeOut,
+            child: Container(
+              margin: const EdgeInsets.symmetric(horizontal: 24),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              decoration: BoxDecoration(
+                color: bgColor.withOpacity(0.95),
+                borderRadius: BorderRadius.circular(24),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.24),
+                    blurRadius: 14,
+                    offset: const Offset(0, 5),
+                  ),
+                ],
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    _noticeIsWarning
+                        ? Icons.info_outline_rounded
+                        : Icons.check_circle_rounded,
+                    color: Colors.white,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      _noticeMessage ?? '',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                    if (_noticeAction != null && _noticeActionLabel != null) ...[
-                      const SizedBox(width: 10),
-                      Material(
-                        color: Colors.white.withOpacity(0.22),
+                  ),
+                  if (_noticeAction != null && _noticeActionLabel != null) ...[
+                    const SizedBox(width: 10),
+                    Material(
+                      color: Colors.white.withOpacity(0.22),
+                      borderRadius: BorderRadius.circular(14),
+                      child: InkWell(
+                        onTap: _noticeAction,
                         borderRadius: BorderRadius.circular(14),
-                        child: InkWell(
-                          onTap: _noticeAction,
-                          borderRadius: BorderRadius.circular(14),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 4,
-                            ),
-                            child: Text(
-                              _noticeActionLabel!,
-                              style: TextStyle(
-                                color: Colors.yellow.shade200,
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold,
-                              ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 4,
+                          ),
+                          child: Text(
+                            _noticeActionLabel!,
+                            style: TextStyle(
+                              color: Colors.yellow.shade200,
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
                             ),
                           ),
                         ),
                       ),
-                    ],
+                    ),
                   ],
-                ),
+                ],
               ),
             ),
           ),
