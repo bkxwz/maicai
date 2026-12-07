@@ -20,15 +20,15 @@ class NumPad extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        const verticalPadding = 8.0;
+        const verticalPadding = 6.0;
         const rowSpacing = 6.0;
         final availableHeight =
             constraints.maxHeight - verticalPadding * 2 - rowSpacing * 4;
         final buttonHeight = availableHeight.isFinite
-            ? (availableHeight / 5).clamp(40.0, 62.0)
-            : 54.0;
-        final numberFontSize = (buttonHeight * 0.56).clamp(22.0, 34.0);
-        final actionFontSize = (buttonHeight * 0.38).clamp(16.0, 22.0);
+            ? (availableHeight / 5).clamp(40.0, 76.0)
+            : 56.0;
+        final numberFontSize = (buttonHeight * 0.54).clamp(22.0, 36.0);
+        final actionFontSize = (buttonHeight * 0.36).clamp(16.0, 23.0);
 
         return Container(
           padding: const EdgeInsets.symmetric(
@@ -36,7 +36,7 @@ class NumPad extends StatelessWidget {
             vertical: verticalPadding,
           ),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.end,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Row(
                 children: [

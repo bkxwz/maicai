@@ -6,6 +6,7 @@ class VegetableInfo {
   final String emoji;
   final String? legacyField;
   final bool isBuiltIn;
+  final bool hidden;
 
   const VegetableInfo({
     required this.name,
@@ -14,6 +15,7 @@ class VegetableInfo {
     this.emoji = '🥬',
     this.legacyField,
     this.isBuiltIn = false,
+    this.hidden = false,
   });
 
   String? get assetPath =>
@@ -32,6 +34,7 @@ class VegetableInfo {
     String? emoji,
     String? legacyField,
     bool? isBuiltIn,
+    bool? hidden,
   }) {
     return VegetableInfo(
       name: name ?? this.name,
@@ -41,6 +44,7 @@ class VegetableInfo {
       emoji: emoji ?? this.emoji,
       legacyField: legacyField ?? this.legacyField,
       isBuiltIn: isBuiltIn ?? this.isBuiltIn,
+      hidden: hidden ?? this.hidden,
     );
   }
 
@@ -54,6 +58,7 @@ class VegetableInfo {
       emoji: json['emoji'] as String? ?? builtIn?.emoji ?? '🥬',
       legacyField: json['legacyField'] as String? ?? builtIn?.legacyField,
       isBuiltIn: json['isBuiltIn'] as bool? ?? (builtIn != null),
+      hidden: json['hidden'] as bool? ?? false,
     );
   }
 
@@ -65,6 +70,7 @@ class VegetableInfo {
       'emoji': emoji,
       if (legacyField != null) 'legacyField': legacyField,
       'isBuiltIn': isBuiltIn,
+      if (hidden) 'hidden': true,
     };
   }
 }

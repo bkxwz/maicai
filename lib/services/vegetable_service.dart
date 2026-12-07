@@ -120,6 +120,22 @@ class VegetableService {
     return true;
   }
 
+  /// 获取首页可见的菜品列表（过滤掉已隐藏的过季菜品）
+  static Future<List<VegetableInfo>> getVisibleVegetables() async {
+    final all = await getVegetables();
+    return all.where((v) => !v.hidden).toList();
+  }
+
+  /// 隐藏或显示菜品（过季菜品可隐藏，不影响历史数据，换季时可一键恢复显示）
+  static Future<bool> setHidden(String name, bool hidden) async {
+    final list = await getVegetables();
+    final index = list.indexWhere((v) => v.name == name);
+    if (index == -1) return false;
+    list[index] = list[index].copyWith(hidden: hidden);
+    await _saveVegetables(list);
+    return true;
+  }
+
   /// 删除菜品（仅从当前记账列表移除，不影响历史交易记录）
   static Future<bool> deleteVegetable(String name) async {
     final list = await getVegetables();

@@ -34,5 +34,20 @@ void main() {
       expect(list.any((v) => v.name == '豆角'), isTrue);
       expect(list.any((v) => v.name == '黄瓜'), isTrue);
     });
+
+    test('hides and unhides seasonal vegetables without losing them', () async {
+      expect(await VegetableService.setHidden('瓜软', true), isTrue);
+
+      final visible = await VegetableService.getVisibleVegetables();
+      expect(visible.any((v) => v.name == '瓜软'), isFalse);
+      expect(visible.length, 4);
+
+      final all = await VegetableService.getVegetables();
+      expect(all.firstWhere((v) => v.name == '瓜软').hidden, isTrue);
+
+      expect(await VegetableService.setHidden('瓜软', false), isTrue);
+      final visibleAgain = await VegetableService.getVisibleVegetables();
+      expect(visibleAgain.any((v) => v.name == '瓜软'), isTrue);
+    });
   });
 }

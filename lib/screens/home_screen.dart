@@ -47,6 +47,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    SpeechService.init();
     _loadData();
   }
 
@@ -98,15 +99,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _loadData() async {
-    final vegetables = await VegetableService.getVegetables();
+    final allVegetables = await VegetableService.getVegetables();
+    final visibleVegetables = allVegetables.where((v) => !v.hidden).toList();
     final dateKey = formatDateKey(_activeDate);
     final record = await StorageService.getRecordByDate(dateKey);
     if (!mounted) return;
     setState(() {
-      _vegetables = vegetables;
-      _vegetableMap = {for (final v in vegetables) v.name: v};
+      _vegetables = visibleVegetables;
+      _vegetableMap = {for (final v in allVegetables) v.name: v};
       if (_selectedVegetable.isNotEmpty &&
-          !_vegetableMap.containsKey(_selectedVegetable)) {
+          !visibleVegetables.any((v) => v.name == _selectedVegetable)) {
         _selectedVegetable = '';
       }
       _dayRecord = record ?? DailyRecord(date: dateKey);
@@ -510,39 +512,49 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
+  /// 固定 3x3 九宫格（全部显示、不滑动，不足 9 个留空位）
   Widget _buildVegetableGrid() {
-    final rows = <List<VegetableInfo>>[];
-    for (var i = 0; i < _vegetables.length; i += 3) {
-      final end = (i + 3).clamp(0, _vegetables.length);
-      rows.add(_vegetables.sublist(i, end));
-    }
-
-    final column = Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (var r = 0; r < rows.length; r++) ...[
-          if (r > 0) const SizedBox(height: 6),
-          Row(
-            children: rows[r].map((v) => _buildVegetableCard(v)).toList(),
-          ),
-        ],
-      ],
+    final slots = List<VegetableInfo?>.generate(
+      9,
+      (i) => i < _vegetables.length ? _vegetables[i] : null,
     );
-
-    // 菜品超过 6 种时限制区域最大高度并支持滑动，保证下方输入框与数字键盘不被挤压
-    if (rows.length > 2) {
-      return Container(
-        constraints: const BoxConstraints(maxHeight: 160),
-        padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
-        color: Colors.grey.shade100,
-        child: SingleChildScrollView(child: column),
-      );
-    }
 
     return Container(
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
       color: Colors.grey.shade100,
-      child: column,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var r = 0; r < 3; r++) ...[
+            if (r > 0) const SizedBox(height: 6),
+            Row(
+              children: [
+                for (var c = 0; c < 3; c++)
+                  slots[r * 3 + c] != null
+                      ? _buildVegetableCard(slots[r * 3 + c]!)
+                      : _buildEmptySlot(),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmptySlot() {
+    return Expanded(
+      child: Container(
+        height: 58,
+        margin: const EdgeInsets.symmetric(horizontal: 3),
+        decoration: BoxDecoration(
+          color: Colors.grey.shade200.withOpacity(0.45),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: Colors.grey.shade300.withOpacity(0.55),
+            width: 1,
+          ),
+        ),
+      ),
     );
   }
 
@@ -921,8 +933,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         onLongPress: () => _navigateToDetail(veg.name),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 150),
+          height: 58,
           margin: const EdgeInsets.symmetric(horizontal: 3),
-          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
           decoration: BoxDecoration(
             color: isSelected ? Colors.green.shade50 : Colors.white,
             borderRadius: BorderRadius.circular(12),
