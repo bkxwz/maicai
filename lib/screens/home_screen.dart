@@ -6,9 +6,11 @@ import '../services/export_service.dart';
 import '../services/sound_service.dart';
 import '../services/speech_service.dart';
 import '../services/storage_service.dart';
+import '../services/update_service.dart';
 import '../services/vegetable_service.dart';
 import '../utils/format.dart';
 import '../widgets/numpad.dart';
+import '../widgets/update_dialog.dart';
 import '../widgets/vegetable_avatar.dart';
 import 'history_screen.dart';
 import 'import_screen.dart';
@@ -41,6 +43,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   String? _noticeActionLabel;
   VoidCallback? _noticeAction;
 
+  // 应用内升级状态
+  String _appVersion = UpdateService.fallbackVersionName;
+  AppReleaseInfo? _availableRelease;
+  bool _isCheckingUpdate = false;
+  Timer? _autoCheckUpdateTimer;
+
   bool get _isViewingToday =>
       formatDateKey(_activeDate) == formatDateKey(DateTime.now());
 
@@ -50,14 +58,116 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     SoundService.init();
     SpeechService.init();
+    UpdateService.initListener();
     _loadData();
+    _initUpdateCheck();
   }
 
   @override
   void dispose() {
     _noticeTimer?.cancel();
+    _autoCheckUpdateTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  Future<void> _initUpdateCheck() async {
+    final version = await UpdateService.getCurrentVersionName();
+    if (mounted) {
+      setState(() => _appVersion = version);
+    }
+    _autoCheckUpdateTimer = Timer(const Duration(milliseconds: 1500), () {
+      _checkUpdateSilently();
+    });
+  }
+
+  Future<void> _checkUpdateSilently() async {
+    if (!mounted || _isCheckingUpdate) return;
+    final result = await UpdateService.checkForUpdate(manual: false);
+    if (!mounted) return;
+    if (result.hasUpdate && result.release != null) {
+      setState(() {
+        _appVersion = result.currentVersion;
+        _availableRelease = result.release;
+      });
+      await _openUpdateDialog(result.release!, allowIgnore: true);
+    }
+  }
+
+  Future<void> _checkUpdateManual() async {
+    final dlState = UpdateService.downloadState.value;
+    if ((dlState.isActive || dlState.status == UpdateDownloadStatus.done) &&
+        dlState.release != null) {
+      await _openUpdateDialog(dlState.release!, allowIgnore: false);
+      return;
+    }
+
+    if (_isCheckingUpdate) return;
+    setState(() => _isCheckingUpdate = true);
+    _showFloatingNotice(
+      message: '正在检查新版本...',
+      duration: const Duration(seconds: 6),
+    );
+
+    final result = await UpdateService.checkForUpdate(manual: true);
+    if (!mounted) return;
+    setState(() {
+      _isCheckingUpdate = false;
+      _appVersion = result.currentVersion;
+      if (result.hasUpdate) {
+        _availableRelease = result.release;
+      }
+    });
+
+    switch (result.status) {
+      case UpdateCheckStatus.hasUpdate:
+        _hideFloatingNotice();
+        if (result.release != null) {
+          await _openUpdateDialog(result.release!, allowIgnore: false);
+        }
+        break;
+      case UpdateCheckStatus.upToDate:
+        _showFloatingNotice(
+          message: '当前已是最新版本 v${result.currentVersion}',
+          duration: const Duration(milliseconds: 1800),
+        );
+        break;
+      case UpdateCheckStatus.unsupportedPlatform:
+        _showFloatingNotice(
+          message: '应用内升级仅支持安卓手机',
+          isWarning: true,
+          duration: const Duration(milliseconds: 1800),
+        );
+        break;
+      case UpdateCheckStatus.error:
+        _showFloatingNotice(
+          message: result.errorMessage ?? '检查更新失败，请稍后再试',
+          isWarning: true,
+          duration: const Duration(milliseconds: 2200),
+        );
+        break;
+      case UpdateCheckStatus.ignored:
+      case UpdateCheckStatus.throttled:
+        break;
+    }
+  }
+
+  Future<void> _openUpdateDialog(
+    AppReleaseInfo release, {
+    required bool allowIgnore,
+  }) async {
+    await UpdateDialog.show(
+      context,
+      release: release,
+      currentVersion: _appVersion,
+      allowIgnore: allowIgnore,
+      onMovedToBackground: () {
+        _showFloatingNotice(
+          message: '已切到后台下载，可在通知栏查看进度',
+          duration: const Duration(milliseconds: 2200),
+        );
+      },
+    );
   }
 
   void _showFloatingNotice({
@@ -487,6 +597,53 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     },
                   ),
                 ),
+                const SizedBox(height: 16),
+                // 区块 3：软件升级
+                Row(
+                  children: [
+                    Icon(Icons.system_update_rounded,
+                        color: Colors.orange.shade700, size: 18),
+                    const SizedBox(width: 6),
+                    Text(
+                      '软件升级（当前版本 v$_appVersion）',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.orange.shade800,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  decoration: BoxDecoration(
+                    color: Colors.orange.shade50,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: Colors.orange.shade200),
+                  ),
+                  child: ListTile(
+                    leading: Icon(Icons.new_releases_outlined,
+                        color: Colors.orange.shade700),
+                    title: Text(
+                      _availableRelease != null
+                          ? '发现新版本 v${_availableRelease!.versionName}'
+                          : '检查新版本',
+                      style: const TextStyle(
+                          fontSize: 16, fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Text(
+                      _availableRelease != null
+                          ? '点击立即下载安装，支持后台升级'
+                          : '从 GitHub 检测最新安装包，支持后台升级',
+                    ),
+                    trailing: Icon(Icons.chevron_right,
+                        color: Colors.orange.shade400),
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      _checkUpdateManual();
+                    },
+                  ),
+                ),
               ],
             ),
           ),
@@ -676,14 +833,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text(
-                            '瓜菜宝',
-                            style: TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white,
-                            ),
-                          ),
+                          _buildTitleArea(),
                           Row(
                             children: [
                               _buildTopBarItem(
@@ -1026,6 +1176,63 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildTitleArea() {
+    return ValueListenableBuilder<UpdateDownloadState>(
+      valueListenable: UpdateService.downloadState,
+      builder: (context, dlState, _) {
+        String? badgeText;
+        if (dlState.isActive && dlState.isBackground) {
+          badgeText =
+              dlState.max > 0 ? '升级 ${dlState.percent}%' : '升级中...';
+        } else if (dlState.status == UpdateDownloadStatus.done &&
+            dlState.release != null) {
+          badgeText = '待安装';
+        } else if (_availableRelease != null) {
+          badgeText = '有新版';
+        }
+
+        return InkWell(
+          onTap: _checkUpdateManual,
+          borderRadius: BorderRadius.circular(8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                '瓜菜宝',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                ),
+              ),
+              if (badgeText != null) ...[
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFD54F),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    badgeText,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w900,
+                      color: Color(0xFF8B0000),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
     );
   }
 

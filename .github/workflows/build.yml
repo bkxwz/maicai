@@ -3,9 +3,13 @@ name: Build Flutter APK
 on:
   push:
     branches: [ '**' ]
+    tags: [ 'v*' ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -68,3 +72,33 @@ jobs:
           name: app-release
           path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 30
+
+      - name: Publish GitHub Release on version tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          APK_SRC="build/app/outputs/flutter-apk/app-release.apk"
+          APK_RELEASE="build/app/outputs/flutter-apk/guacaibao-${TAG}-release.apk"
+          cp "$APK_SRC" "$APK_RELEASE"
+          APK_MD5=$(md5sum "$APK_RELEASE" | awk '{print $1}')
+
+          NOTES_FILE="release_notes.txt"
+          printf '%s\n' \
+            "瓜菜宝 ${TAG} 正式版发布" \
+            "" \
+            "- 支持应用内检测 GitHub 新版本 APK" \
+            "- 支持下载进度展示、后台升级与多线路重试" \
+            "- 自动校验安装包并调起系统安装" \
+            "" \
+            "MD5: ${APK_MD5}" > "$NOTES_FILE"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "瓜菜宝 ${TAG}" --notes-file "$NOTES_FILE"
+            gh release upload "$TAG" "$APK_RELEASE" --clobber
+          else
+            gh release create "$TAG" "$APK_RELEASE" \
+              --title "瓜菜宝 ${TAG}" \
+              --notes-file "$NOTES_FILE"
+          fi
