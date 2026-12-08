@@ -6,10 +6,9 @@ import '../services/sound_service.dart';
 import '../services/storage_service.dart';
 import '../services/vegetable_service.dart';
 import '../utils/format.dart';
+import '../utils/period_filter.dart';
 import '../widgets/vegetable_avatar.dart';
 import 'vegetable_detail.dart';
-
-enum _IncomeGranularity { week, month, year, all, custom }
 
 class _VegetableStat {
   final VegetableInfo info;
@@ -31,7 +30,7 @@ class HistoryScreen extends StatefulWidget {
 }
 
 class _HistoryScreenState extends State<HistoryScreen> {
-  _IncomeGranularity _granularity = _IncomeGranularity.month;
+  IncomeGranularity _granularity = IncomeGranularity.month;
   int _periodOffset = 0; // 0=当前期, -1=上一期, -2=上两期...
   DateTime? _customStart;
   DateTime? _customEnd;
@@ -72,57 +71,23 @@ class _HistoryScreenState extends State<HistoryScreen> {
     _recomputeForPeriod();
   }
 
-  String _formatShortDate(DateTime date, {required bool showYear}) {
-    if (showYear) {
-      return '${date.year}年${date.month}月${date.day}日';
-    }
-    return '${date.month}月${date.day}日';
-  }
-
-  /// 计算指定粒度 + 偏移量的起止日期
-  (DateTime start, DateTime end) _computeBounds(
-    _IncomeGranularity g,
-    int offset,
-  ) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-
-    switch (g) {
-      case _IncomeGranularity.week:
-        final thisMonday = today.subtract(Duration(days: today.weekday - 1));
-        final start = thisMonday.add(Duration(days: offset * 7));
-        final end = offset == 0 ? today : start.add(const Duration(days: 6));
-        return (start, end);
-      case _IncomeGranularity.month:
-        final start = DateTime(now.year, now.month + offset, 1);
-        final end = offset == 0
-            ? today
-            : DateTime(start.year, start.month + 1, 0);
-        return (start, end);
-      case _IncomeGranularity.year:
-        final year = now.year + offset;
-        final start = DateTime(year, 1, 1);
-        final end = offset == 0 ? today : DateTime(year, 12, 31);
-        return (start, end);
-      case _IncomeGranularity.custom:
-        return (_customStart ?? today, _customEnd ?? today);
-      case _IncomeGranularity.all:
-        return (DateTime(2000, 1, 1), today);
-    }
-  }
-
   void _recomputeForPeriod() {
     final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
 
     List<Transaction> filteredTx;
     String title;
 
-    if (_granularity == _IncomeGranularity.all) {
+    if (_granularity == IncomeGranularity.all) {
       filteredTx = _allTransactions;
       title = '全部历史';
     } else {
-      final (start, end) = _computeBounds(_granularity, _periodOffset);
+      final (start, end) = computePeriodBounds(
+        _granularity,
+        _periodOffset,
+        customStart: _customStart,
+        customEnd: _customEnd,
+        now: now,
+      );
       final startKey = formatDateKey(start);
       final endKey = formatDateKey(end);
 
@@ -134,29 +99,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
           )
           .toList();
 
-      final showYear = _granularity == _IncomeGranularity.year ||
-          start.year != today.year ||
-          end.year != today.year;
-
-      switch (_granularity) {
-        case _IncomeGranularity.week:
-          title =
-              '${_formatShortDate(start, showYear: showYear)} - ${_formatShortDate(end, showYear: showYear)}';
-          break;
-        case _IncomeGranularity.month:
-          title = '${start.year}年${start.month}月';
-          break;
-        case _IncomeGranularity.year:
-          title = '${start.year}年';
-          break;
-        case _IncomeGranularity.custom:
-          title =
-              '${_formatShortDate(start, showYear: showYear)} - ${_formatShortDate(end, showYear: showYear)}';
-          break;
-        case _IncomeGranularity.all:
-          title = '全部历史';
-          break;
-      }
+      title = formatPeriodTitle(_granularity, start, end, now: now);
     }
 
     var totalCents = 0;
@@ -196,12 +139,18 @@ class _HistoryScreenState extends State<HistoryScreen> {
     }).toList()
       ..sort((a, b) => b.date.compareTo(a.date));
 
-    if (_granularity == _IncomeGranularity.all) {
+    if (_granularity == IncomeGranularity.all) {
       if (records.isNotEmpty) {
         final earliest = DateTime.parse(records.last.date);
         final latest = DateTime.parse(records.first.date);
-        title =
-            '${_formatShortDate(earliest, showYear: true)} - ${_formatShortDate(latest, showYear: true)}';
+        title = formatPeriodTitle(
+          IncomeGranularity.all,
+          now,
+          now,
+          now: now,
+          earliestAll: earliest,
+          latestAll: latest,
+        );
       } else {
         title = '全部历史';
       }
@@ -217,7 +166,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     });
   }
 
-  void _selectGranularity(_IncomeGranularity g) {
+  void _selectGranularity(IncomeGranularity g) {
     SoundService.playKeyClick();
     _granularity = g;
     _periodOffset = 0;
@@ -233,8 +182,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
   void _jumpToCurrent() {
     SoundService.playKeyClick();
-    if (_granularity == _IncomeGranularity.custom) {
-      _granularity = _IncomeGranularity.month;
+    if (_granularity == IncomeGranularity.custom) {
+      _granularity = IncomeGranularity.month;
     }
     _periodOffset = 0;
     _recomputeForPeriod();
@@ -244,9 +193,15 @@ class _HistoryScreenState extends State<HistoryScreen> {
     SoundService.playKeyClick();
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final (curStart, curEnd) = _granularity == _IncomeGranularity.all
+    final (curStart, curEnd) = _granularity == IncomeGranularity.all
         ? (DateTime(now.year, now.month, 1), today)
-        : _computeBounds(_granularity, _periodOffset);
+        : computePeriodBounds(
+            _granularity,
+            _periodOffset,
+            customStart: _customStart,
+            customEnd: _customEnd,
+            now: now,
+          );
 
     final picked = await showDateRangePicker(
       context: context,
@@ -271,7 +226,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     );
 
     if (picked != null) {
-      _granularity = _IncomeGranularity.custom;
+      _granularity = IncomeGranularity.custom;
       _customStart = picked.start;
       _customEnd = picked.end;
       _recomputeForPeriod();
@@ -307,7 +262,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => VegetableDetailScreen(vegetable: vegetable),
+        builder: (context) => VegetableDetailScreen(
+          vegetable: vegetable,
+          initialGranularity: _granularity,
+          initialPeriodOffset: _periodOffset,
+          initialCustomStart: _customStart,
+          initialCustomEnd: _customEnd,
+        ),
       ),
     );
     await _loadData();
@@ -483,15 +444,15 @@ class _HistoryScreenState extends State<HistoryScreen> {
   }
 
   Widget _buildSummaryHeader() {
-    final canStep = _granularity == _IncomeGranularity.week ||
-        _granularity == _IncomeGranularity.month ||
-        _granularity == _IncomeGranularity.year;
-    final prevLabel = _granularity == _IncomeGranularity.week
+    final canStep = _granularity == IncomeGranularity.week ||
+        _granularity == IncomeGranularity.month ||
+        _granularity == IncomeGranularity.year;
+    final prevLabel = _granularity == IncomeGranularity.week
         ? '上周'
-        : (_granularity == _IncomeGranularity.month ? '上月' : '去年');
-    final nextLabel = _granularity == _IncomeGranularity.week
+        : (_granularity == IncomeGranularity.month ? '上月' : '去年');
+    final nextLabel = _granularity == IncomeGranularity.week
         ? '下周'
-        : (_granularity == _IncomeGranularity.month ? '下月' : '明年');
+        : (_granularity == IncomeGranularity.month ? '下月' : '明年');
     final canGoNext = _periodOffset < 0;
 
     return Container(
@@ -506,13 +467,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
           // 第 1 层：时间维度切换（按周 / 按月 / 按年 / 全部）
           Row(
             children: [
-              _buildGranularityTab('按周', _IncomeGranularity.week),
+              _buildGranularityTab('按周', IncomeGranularity.week),
               const SizedBox(width: 8),
-              _buildGranularityTab('按月', _IncomeGranularity.month),
+              _buildGranularityTab('按月', IncomeGranularity.month),
               const SizedBox(width: 8),
-              _buildGranularityTab('按年', _IncomeGranularity.year),
+              _buildGranularityTab('按年', IncomeGranularity.year),
               const SizedBox(width: 8),
-              _buildGranularityTab('全部', _IncomeGranularity.all),
+              _buildGranularityTab('全部', IncomeGranularity.all),
             ],
           ),
           const SizedBox(height: 12),
@@ -582,7 +543,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
             ],
           ),
 
-          if (_periodOffset < 0 || _granularity == _IncomeGranularity.custom)
+          if (_periodOffset < 0 || _granularity == IncomeGranularity.custom)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: GestureDetector(
@@ -597,9 +558,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
-                    _granularity == _IncomeGranularity.week
+                    _granularity == IncomeGranularity.week
                         ? '↩ 回到本周'
-                        : (_granularity == _IncomeGranularity.year
+                        : (_granularity == IncomeGranularity.year
                             ? '↩ 回到今年'
                             : '↩ 回到本月'),
                     style: TextStyle(
@@ -749,7 +710,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     );
   }
 
-  Widget _buildGranularityTab(String label, _IncomeGranularity g) {
+  Widget _buildGranularityTab(String label, IncomeGranularity g) {
     final active = _granularity == g;
     return Expanded(
       child: GestureDetector(
