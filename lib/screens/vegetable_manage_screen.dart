@@ -335,104 +335,162 @@ class _VegetableManageScreenState extends State<VegetableManageScreen> {
                               ),
                             ],
                           ),
-                          child: Row(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              VegetableAvatar(
-                                vegetable: veg,
-                                size: 48,
-                                borderColor: veg.hidden
-                                    ? Colors.grey.shade400
-                                    : Colors.green.shade300,
-                                borderWidth: 2,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      veg.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 18,
-                                        fontWeight: FontWeight.bold,
-                                        color: veg.hidden
-                                            ? Colors.grey.shade700
-                                            : Colors.black87,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      veg.hidden
-                                          ? '已隐藏（过季）'
-                                          : (veg.hasCustomImage
-                                              ? '自定义图片'
-                                              : (veg.assetPath != null
-                                                  ? '内置图片'
-                                                  : '文字图标')),
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: veg.hidden
-                                            ? Colors.orange.shade800
-                                            : Colors.grey.shade600,
-                                        fontWeight: veg.hidden
-                                            ? FontWeight.w600
-                                            : FontWeight.normal,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              TextButton.icon(
-                                onPressed: () => _toggleHidden(veg),
-                                icon: Icon(
-                                  veg.hidden
-                                      ? Icons.visibility_outlined
-                                      : Icons.visibility_off_outlined,
-                                  size: 18,
-                                ),
-                                label: Text(
-                                  veg.hidden ? '显示' : '隐藏',
-                                  style: const TextStyle(fontSize: 14),
-                                ),
-                                style: TextButton.styleFrom(
-                                  foregroundColor: veg.hidden
-                                      ? Colors.green.shade700
-                                      : Colors.orange.shade800,
-                                  backgroundColor: veg.hidden
-                                      ? Colors.green.shade50
-                                      : Colors.orange.shade50,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 6,
+                              Row(
+                                children: [
+                                  VegetableAvatar(
+                                    vegetable: veg,
+                                    size: 46,
+                                    borderColor: veg.hidden
+                                        ? Colors.grey.shade400
+                                        : Colors.green.shade300,
+                                    borderWidth: 2,
                                   ),
-                                  minimumSize: Size.zero,
-                                ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          veg.name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 19,
+                                            fontWeight: FontWeight.bold,
+                                            color: veg.hidden
+                                                ? Colors.grey.shade700
+                                                : Colors.black87,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          veg.hidden
+                                              ? '已隐藏（过季）'
+                                              : (veg.hasCustomImage
+                                                  ? '自定义图片'
+                                                  : (veg.assetPath != null
+                                                      ? '内置图片'
+                                                      : '文字图标')),
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            color: veg.hidden
+                                                ? Colors.orange.shade800
+                                                : Colors.grey.shade600,
+                                            fontWeight: veg.hidden
+                                                ? FontWeight.w600
+                                                : FontWeight.normal,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(width: 6),
-                              IconButton(
-                                tooltip: '更换图片',
-                                onPressed: () => _changeImage(veg),
-                                icon: Icon(
-                                  Icons.photo_outlined,
-                                  color: Colors.green.shade700,
-                                ),
-                                style: IconButton.styleFrom(
-                                  backgroundColor: Colors.green.shade50,
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              IconButton(
-                                tooltip: '移除菜品',
-                                onPressed: () => _confirmDelete(veg),
-                                icon: Icon(
-                                  Icons.delete_outline,
-                                  color: Colors.red.shade400,
-                                ),
-                                style: IconButton.styleFrom(
-                                  backgroundColor: Colors.red.shade50,
-                                ),
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: TextButton.icon(
+                                      onPressed: () => _toggleHidden(veg),
+                                      icon: Icon(
+                                        veg.hidden
+                                            ? Icons.visibility_outlined
+                                            : Icons.visibility_off_outlined,
+                                        size: 18,
+                                      ),
+                                      label: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          veg.hidden ? '显示' : '隐藏',
+                                          style: const TextStyle(fontSize: 14),
+                                        ),
+                                      ),
+                                      style: TextButton.styleFrom(
+                                        foregroundColor: veg.hidden
+                                            ? Colors.green.shade700
+                                            : Colors.orange.shade800,
+                                        backgroundColor: veg.hidden
+                                            ? Colors.green.shade50
+                                            : Colors.orange.shade50,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 8,
+                                        ),
+                                        minimumSize: Size.zero,
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: TextButton.icon(
+                                      onPressed: () => _changeImage(veg),
+                                      icon: Icon(
+                                        Icons.photo_outlined,
+                                        size: 18,
+                                        color: Colors.green.shade700,
+                                      ),
+                                      label: const FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          '换图',
+                                          style: TextStyle(fontSize: 14),
+                                        ),
+                                      ),
+                                      style: TextButton.styleFrom(
+                                        foregroundColor: Colors.green.shade700,
+                                        backgroundColor: Colors.green.shade50,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 8,
+                                        ),
+                                        minimumSize: Size.zero,
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: TextButton.icon(
+                                      onPressed: () => _confirmDelete(veg),
+                                      icon: Icon(
+                                        Icons.delete_outline,
+                                        size: 18,
+                                        color: Colors.red.shade400,
+                                      ),
+                                      label: const FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          '删除',
+                                          style: TextStyle(fontSize: 14),
+                                        ),
+                                      ),
+                                      style: TextButton.styleFrom(
+                                        foregroundColor: Colors.red.shade600,
+                                        backgroundColor: Colors.red.shade50,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 8,
+                                        ),
+                                        minimumSize: Size.zero,
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ],
                           ),

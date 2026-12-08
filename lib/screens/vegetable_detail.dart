@@ -5,105 +5,169 @@ import '../services/sound_service.dart';
 import '../services/storage_service.dart';
 import '../services/vegetable_service.dart';
 import '../utils/format.dart';
+import '../utils/period_filter.dart';
 import '../widgets/vegetable_avatar.dart';
-
-enum _DateRangeMode { thisMonth, lastWeek, lastMonth, custom }
 
 class VegetableDetailScreen extends StatefulWidget {
   final String vegetable;
+  final IncomeGranularity initialGranularity;
+  final int initialPeriodOffset;
+  final DateTime? initialCustomStart;
+  final DateTime? initialCustomEnd;
 
-  const VegetableDetailScreen({super.key, required this.vegetable});
+  const VegetableDetailScreen({
+    super.key,
+    required this.vegetable,
+    this.initialGranularity = IncomeGranularity.month,
+    this.initialPeriodOffset = 0,
+    this.initialCustomStart,
+    this.initialCustomEnd,
+  });
 
   @override
   State<VegetableDetailScreen> createState() => _VegetableDetailScreenState();
 }
 
 class _VegetableDetailScreenState extends State<VegetableDetailScreen> {
-  _DateRangeMode _mode = _DateRangeMode.thisMonth;
-  DateTime _startDate = DateTime.now();
-  DateTime _endDate = DateTime.now();
+  late IncomeGranularity _granularity;
+  late int _periodOffset;
+  DateTime? _customStart;
+  DateTime? _customEnd;
+
+  List<Transaction> _allVegTransactions = [];
   List<Transaction> _transactions = [];
   List<VegetableInfo> _allVegetables = [];
   VegetableInfo? _vegetableInfo;
   double _total = 0;
+  int _dayCount = 0;
+  String _periodTitle = '';
   bool _isLoading = true;
 
   @override
   void initState() {
     super.initState();
-    _initThisMonth();
+    _granularity = widget.initialGranularity;
+    _periodOffset = widget.initialPeriodOffset;
+    _customStart = widget.initialCustomStart;
+    _customEnd = widget.initialCustomEnd;
     _loadData();
   }
 
-  void _initThisMonth() {
-    final now = DateTime.now();
-    _startDate = DateTime(now.year, now.month, 1);
-    _endDate = now;
-  }
-
   Future<void> _loadData() async {
-    setState(() => _isLoading = true);
-
     final vegInfo = await VegetableService.findInfo(widget.vegetable);
     final allVegs = await VegetableService.getVegetables();
-    final transactions = await StorageService.getTransactionsByVegetableAndRange(
-      widget.vegetable,
-      _startDate,
-      _endDate,
-    );
-
-    var totalCents = 0;
-    for (final t in transactions) {
-      totalCents += amountToCents(t.amount);
-    }
+    final allTransactions = await StorageService.getAllTransactions();
+    final vegTransactions =
+        allTransactions.where((t) => t.vegetable == widget.vegetable).toList();
 
     if (!mounted) return;
+    _vegetableInfo = vegInfo;
+    _allVegetables = allVegs;
+    _allVegTransactions = vegTransactions;
+    _recomputeForPeriod();
+  }
+
+  void _recomputeForPeriod() {
+    final now = DateTime.now();
+    List<Transaction> filtered;
+    String title;
+
+    if (_granularity == IncomeGranularity.all) {
+      filtered = List<Transaction>.from(_allVegTransactions);
+      if (filtered.isNotEmpty) {
+        final dates = filtered.map((t) => t.date).toList()..sort();
+        title = formatPeriodTitle(
+          IncomeGranularity.all,
+          now,
+          now,
+          now: now,
+          earliestAll: DateTime.parse(dates.first),
+          latestAll: DateTime.parse(dates.last),
+        );
+      } else {
+        title = '全部历史';
+      }
+    } else {
+      final (start, end) = computePeriodBounds(
+        _granularity,
+        _periodOffset,
+        customStart: _customStart,
+        customEnd: _customEnd,
+        now: now,
+      );
+      final startKey = formatDateKey(start);
+      final endKey = formatDateKey(end);
+      filtered = _allVegTransactions
+          .where(
+            (t) =>
+                t.date.compareTo(startKey) >= 0 &&
+                t.date.compareTo(endKey) <= 0,
+          )
+          .toList();
+      title = formatPeriodTitle(_granularity, start, end, now: now);
+    }
+
+    var totalCents = 0;
+    final daySet = <String>{};
+    for (final t in filtered) {
+      totalCents += amountToCents(t.amount);
+      daySet.add(t.date);
+    }
+
     setState(() {
-      _vegetableInfo = vegInfo;
-      _allVegetables = allVegs;
-      _transactions = transactions;
+      _transactions = filtered;
       _total = centsToAmount(totalCents);
+      _dayCount = daySet.length;
+      _periodTitle = title;
       _isLoading = false;
     });
   }
 
-  void _switchToThisMonth() {
-    setState(() {
-      _mode = _DateRangeMode.thisMonth;
-      _initThisMonth();
-    });
-    _loadData();
+  void _selectGranularity(IncomeGranularity g) {
+    SoundService.playKeyClick();
+    _granularity = g;
+    _periodOffset = 0;
+    _recomputeForPeriod();
   }
 
-  void _selectLastWeek() {
-    final now = DateTime.now();
-    setState(() {
-      _mode = _DateRangeMode.lastWeek;
-      _endDate = now;
-      _startDate = now.subtract(const Duration(days: 6));
-    });
-    _loadData();
+  void _shiftPeriod(int delta) {
+    if (delta > 0 && _periodOffset >= 0) return;
+    SoundService.playKeyClick();
+    _periodOffset += delta;
+    _recomputeForPeriod();
   }
 
-  void _selectLastMonth() {
-    final now = DateTime.now();
-    final lastMonthStart = DateTime(now.year, now.month - 1, 1);
-    final lastMonthEnd = DateTime(now.year, now.month, 0);
-    setState(() {
-      _mode = _DateRangeMode.lastMonth;
-      _startDate = lastMonthStart;
-      _endDate = lastMonthEnd;
-    });
-    _loadData();
+  void _jumpToCurrent() {
+    SoundService.playKeyClick();
+    if (_granularity == IncomeGranularity.custom) {
+      _granularity = IncomeGranularity.month;
+    }
+    _periodOffset = 0;
+    _recomputeForPeriod();
   }
 
   Future<void> _selectCustomRange() async {
+    SoundService.playKeyClick();
     final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final (curStart, curEnd) = _granularity == IncomeGranularity.all
+        ? (DateTime(now.year, now.month, 1), today)
+        : computePeriodBounds(
+            _granularity,
+            _periodOffset,
+            customStart: _customStart,
+            customEnd: _customEnd,
+            now: now,
+          );
+
     final picked = await showDateRangePicker(
       context: context,
       firstDate: DateTime(2020),
-      lastDate: now,
-      initialDateRange: DateTimeRange(start: _startDate, end: _endDate),
+      lastDate: today,
+      initialDateRange: DateTimeRange(
+        start: curStart.isAfter(today) ? today : curStart,
+        end: curEnd.isAfter(today) ? today : curEnd,
+      ),
       builder: (context, child) {
         return Localizations.override(
           context: context,
@@ -119,12 +183,10 @@ class _VegetableDetailScreenState extends State<VegetableDetailScreen> {
     );
 
     if (picked != null) {
-      setState(() {
-        _mode = _DateRangeMode.custom;
-        _startDate = picked.start;
-        _endDate = picked.end;
-      });
-      _loadData();
+      _granularity = IncomeGranularity.custom;
+      _customStart = picked.start;
+      _customEnd = picked.end;
+      _recomputeForPeriod();
     }
   }
 
@@ -230,8 +292,20 @@ class _VegetableDetailScreenState extends State<VegetableDetailScreen> {
                   onPressed: () {
                     final parsed = double.tryParse(amountController.text.trim());
                     if (parsed == null || parsed <= 0) {
+                      SoundService.playError();
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(content: Text('请输入大于 0 的有效金额')),
+                      );
+                      return;
+                    }
+                    if (isSingleAmountExceeded(parsed)) {
+                      SoundService.playError();
+                      amountController.clear();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('数据错误，请重新输入'),
+                          backgroundColor: Colors.orange,
+                        ),
                       );
                       return;
                     }
@@ -323,31 +397,6 @@ class _VegetableDetailScreenState extends State<VegetableDetailScreen> {
     return '${date.month}月${date.day}日 $weekday';
   }
 
-  String _formatDateRange() {
-    final now = DateTime.now();
-    final showYear = _startDate.year != now.year || _endDate.year != now.year;
-    final start = showYear
-        ? '${_startDate.year}年${_startDate.month}月${_startDate.day}日'
-        : '${_startDate.month}月${_startDate.day}日';
-    final end = showYear
-        ? '${_endDate.year}年${_endDate.month}月${_endDate.day}日'
-        : '${_endDate.month}月${_endDate.day}日';
-    return '$start - $end';
-  }
-
-  String get _headerTitle {
-    switch (_mode) {
-      case _DateRangeMode.thisMonth:
-        return '本月销售总额';
-      case _DateRangeMode.lastWeek:
-        return '近7天销售总额';
-      case _DateRangeMode.lastMonth:
-        return '上月销售总额';
-      case _DateRangeMode.custom:
-        return '期间销售总额';
-    }
-  }
-
   Map<String, List<Transaction>> _groupByDate() {
     final grouped = <String, List<Transaction>>{};
     for (final t in _transactions) {
@@ -387,113 +436,8 @@ class _VegetableDetailScreenState extends State<VegetableDetailScreen> {
           ? const Center(child: CircularProgressIndicator())
           : Column(
               children: [
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(20),
-                  color: Colors.green,
-                  child: Column(
-                    children: [
-                      Text(
-                        _headerTitle,
-                        style: const TextStyle(
-                          fontSize: 18,
-                          color: Colors.white70,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 32,
-                          vertical: 14,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(30),
-                        ),
-                        child: Text(
-                          '${formatAmount(_total)} 元',
-                          style: const TextStyle(
-                            fontSize: 38,
-                            fontWeight: FontWeight.w900,
-                            color: Colors.green,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        '共 ${_transactions.length} 笔记录',
-                        style: const TextStyle(
-                          fontSize: 14,
-                          color: Colors.white70,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                // 时间范围选择
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  color: Colors.grey.shade100,
-                  child: Column(
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _buildQuickButton(
-                              '本月',
-                              _mode == _DateRangeMode.thisMonth,
-                              _switchToThisMonth,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: _buildQuickButton(
-                              '近7天',
-                              _mode == _DateRangeMode.lastWeek,
-                              _selectLastWeek,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: _buildQuickButton(
-                              '上月',
-                              _mode == _DateRangeMode.lastMonth,
-                              _selectLastMonth,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      GestureDetector(
-                        onTap: _selectCustomRange,
-                        child: Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          decoration: BoxDecoration(
-                            color: _mode == _DateRangeMode.custom
-                                ? Colors.green.shade50
-                                : Colors.white,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: Colors.green, width: 2),
-                          ),
-                          child: Center(
-                            child: Text(
-                              _mode == _DateRangeMode.thisMonth
-                                  ? '📅 自定义日期范围'
-                                  : '📅 ${_formatDateRange()}',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.green.shade700,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                // 与总收入页完全对齐的筛选区（按周/按月/按年/全部 + 日期选择）及总额卡片
+                _buildSummaryHeader(),
 
                 // 交易记录列表（按日期分组，支持编辑和删除）
                 Expanded(
@@ -519,7 +463,12 @@ class _VegetableDetailScreenState extends State<VegetableDetailScreen> {
                           ),
                         )
                       : ListView(
-                          padding: const EdgeInsets.all(16),
+                          padding: EdgeInsets.fromLTRB(
+                            16,
+                            16,
+                            16,
+                            16 + MediaQuery.paddingOf(context).bottom,
+                          ),
                           children: _buildTransactionList(),
                         ),
                 ),
@@ -635,25 +584,250 @@ class _VegetableDetailScreenState extends State<VegetableDetailScreen> {
     return '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
   }
 
-  Widget _buildQuickButton(String label, bool isActive, VoidCallback onTap) {
+  Widget _buildSummaryHeader() {
+    final canStep = _granularity == IncomeGranularity.week ||
+        _granularity == IncomeGranularity.month ||
+        _granularity == IncomeGranularity.year;
+    final prevLabel = _granularity == IncomeGranularity.week
+        ? '上周'
+        : (_granularity == IncomeGranularity.month ? '上月' : '去年');
+    final nextLabel = _granularity == IncomeGranularity.week
+        ? '下周'
+        : (_granularity == IncomeGranularity.month ? '下月' : '明年');
+    final canGoNext = _periodOffset < 0;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
+      decoration: const BoxDecoration(
+        color: Colors.green,
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(22)),
+      ),
+      child: Column(
+        children: [
+          // 4 个大按钮切换粒度（与总收入页对齐）
+          Row(
+            children: [
+              _buildGranularityTab('按周', IncomeGranularity.week),
+              const SizedBox(width: 8),
+              _buildGranularityTab('按月', IncomeGranularity.month),
+              const SizedBox(width: 8),
+              _buildGranularityTab('按年', IncomeGranularity.year),
+              const SizedBox(width: 8),
+              _buildGranularityTab('全部', IncomeGranularity.all),
+            ],
+          ),
+          const SizedBox(height: 10),
+
+          // 上一期 / 日期胶囊（点击自定义日期） / 下一期
+          Row(
+            children: [
+              if (canStep)
+                _buildStepButton(
+                  icon: Icons.chevron_left,
+                  label: prevLabel,
+                  enabled: true,
+                  iconFirst: true,
+                  onTap: () => _shiftPeriod(-1),
+                ),
+              if (canStep) const SizedBox(width: 8),
+              Expanded(
+                child: GestureDetector(
+                  onTap: _selectCustomRange,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 9,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.18),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: Colors.white.withOpacity(0.35),
+                        width: 1,
+                      ),
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            _periodTitle,
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          const Icon(
+                            Icons.date_range_rounded,
+                            size: 16,
+                            color: Colors.white70,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              if (canStep) const SizedBox(width: 8),
+              if (canStep)
+                _buildStepButton(
+                  icon: Icons.chevron_right,
+                  label: nextLabel,
+                  enabled: canGoNext,
+                  iconFirst: false,
+                  onTap: canGoNext ? () => _shiftPeriod(1) : null,
+                ),
+            ],
+          ),
+
+          if (_periodOffset < 0 || _granularity == IncomeGranularity.custom)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: GestureDetector(
+                onTap: _jumpToCurrent,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.22),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    _granularity == IncomeGranularity.week
+                        ? '↩ 回到本周'
+                        : (_granularity == IncomeGranularity.year
+                            ? '↩ 回到今年'
+                            : '↩ 回到本月'),
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.yellow.shade200,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+
+          const SizedBox(height: 12),
+
+          // 单菜销售总额大卡
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.10),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Column(
+              children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '¥ ${formatAmount(_total)} 元',
+                    style: TextStyle(
+                      fontSize: 36,
+                      fontWeight: FontWeight.w900,
+                      color: Colors.green.shade700,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '共 $_dayCount 天 · ${_transactions.length} 笔记录',
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: Colors.grey.shade700,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGranularityTab(String label, IncomeGranularity g) {
+    final active = _granularity == g;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => _selectGranularity(g),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 9),
+          decoration: BoxDecoration(
+            color: active ? Colors.white : Colors.white.withOpacity(0.18),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Center(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: active ? Colors.green.shade700 : Colors.white,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStepButton({
+    required IconData icon,
+    required String label,
+    required bool enabled,
+    required bool iconFirst,
+    VoidCallback? onTap,
+  }) {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
         decoration: BoxDecoration(
-          color: isActive ? Colors.green : Colors.white,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: Colors.green),
+          color: enabled
+              ? Colors.white.withOpacity(0.24)
+              : Colors.white.withOpacity(0.08),
+          borderRadius: BorderRadius.circular(14),
         ),
-        child: Center(
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.bold,
-              color: isActive ? Colors.white : Colors.green,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (iconFirst)
+              Icon(
+                icon,
+                size: 20,
+                color: enabled ? Colors.white : Colors.white38,
+              ),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.bold,
+                color: enabled ? Colors.white : Colors.white38,
+              ),
             ),
-          ),
+            if (!iconFirst)
+              Icon(
+                icon,
+                size: 20,
+                color: enabled ? Colors.white : Colors.white38,
+              ),
+          ],
         ),
       ),
     );

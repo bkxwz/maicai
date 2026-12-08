@@ -228,7 +228,7 @@ class UpdateNotFoundException implements Exception {
 class UpdateService {
   static const String repoOwner = 'bkxwz';
   static const String repoName = 'maicai';
-  static const String fallbackVersionName = '2.3.1';
+  static const String fallbackVersionName = '2.3.2';
 
   static const String latestReleaseApiUrl =
       'https://api.github.com/repos/$repoOwner/$repoName/releases/latest';

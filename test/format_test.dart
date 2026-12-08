@@ -21,6 +21,15 @@ void main() {
       expect(roundAmount(double.infinity), 0);
       expect(amountToCents(double.nan), 0);
     });
+
+    test('validates single transaction max limit of 500', () {
+      expect(isSingleAmountExceeded(0), isFalse);
+      expect(isSingleAmountExceeded(499.99), isFalse);
+      expect(isSingleAmountExceeded(500), isFalse);
+      expect(isSingleAmountExceeded(500.01), isTrue);
+      expect(isSingleAmountExceeded(501), isTrue);
+      expect(isSingleAmountExceeded(double.nan), isTrue);
+    });
   });
 
   group('date key helpers', () {

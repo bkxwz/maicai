@@ -1,3 +1,12 @@
+/// 单笔记账金额上限（超过 500 元视为误输入）
+const double maxSingleTransactionAmount = 500.0;
+
+/// 判断单笔金额是否超过允许上限（> 500 元）
+bool isSingleAmountExceeded(double amount) {
+  if (amount.isNaN || amount.isInfinite) return true;
+  return amountToCents(amount) > amountToCents(maxSingleTransactionAmount);
+}
+
 /// 将金额四舍五入到分（两位小数），避免浮点累加误差
 double roundAmount(double amount) {
   if (amount.isNaN || amount.isInfinite) return 0;
