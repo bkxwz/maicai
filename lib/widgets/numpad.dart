@@ -20,18 +20,23 @@ class NumPad extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        const verticalPadding = 6.0;
-        const rowSpacing = 6.0;
+        final maxHeight = constraints.maxHeight;
+        final isCompact = maxHeight.isFinite && maxHeight < 260;
+        final verticalPadding = isCompact ? 4.0 : 6.0;
+        final rowSpacing = isCompact ? 4.0 : 6.0;
         final availableHeight =
-            constraints.maxHeight - verticalPadding * 2 - rowSpacing * 4;
-        final buttonHeight = availableHeight.isFinite
-            ? (availableHeight / 5).clamp(40.0, 76.0)
+            maxHeight - verticalPadding * 2 - rowSpacing * 4;
+        // 严格不超过单行实际可用高度，避免在窄高/大缩放屏幕上底部“确认记账”行溢出被导航栏遮挡
+        final rawButtonHeight =
+            availableHeight.isFinite ? availableHeight / 5 : 56.0;
+        final buttonHeight = rawButtonHeight.isFinite
+            ? rawButtonHeight.clamp(28.0, 76.0)
             : 56.0;
-        final numberFontSize = (buttonHeight * 0.54).clamp(22.0, 36.0);
-        final actionFontSize = (buttonHeight * 0.36).clamp(16.0, 23.0);
+        final numberFontSize = (buttonHeight * 0.54).clamp(18.0, 36.0);
+        final actionFontSize = (buttonHeight * 0.36).clamp(14.0, 23.0);
 
         return Container(
-          padding: const EdgeInsets.symmetric(
+          padding: EdgeInsets.symmetric(
             horizontal: 12,
             vertical: verticalPadding,
           ),
@@ -45,7 +50,7 @@ class NumPad extends StatelessWidget {
                   _buildKey('3', buttonHeight, numberFontSize),
                 ],
               ),
-              const SizedBox(height: rowSpacing),
+              SizedBox(height: rowSpacing),
               Row(
                 children: [
                   _buildKey('4', buttonHeight, numberFontSize),
@@ -53,7 +58,7 @@ class NumPad extends StatelessWidget {
                   _buildKey('6', buttonHeight, numberFontSize),
                 ],
               ),
-              const SizedBox(height: rowSpacing),
+              SizedBox(height: rowSpacing),
               Row(
                 children: [
                   _buildKey('7', buttonHeight, numberFontSize),
@@ -61,7 +66,7 @@ class NumPad extends StatelessWidget {
                   _buildKey('9', buttonHeight, numberFontSize),
                 ],
               ),
-              const SizedBox(height: rowSpacing),
+              SizedBox(height: rowSpacing),
               Row(
                 children: [
                   _buildActionKey(
@@ -77,7 +82,7 @@ class NumPad extends StatelessWidget {
                   _buildKey('.', buttonHeight, numberFontSize),
                 ],
               ),
-              const SizedBox(height: rowSpacing),
+              SizedBox(height: rowSpacing),
               Row(
                 children: [
                   _buildActionKey(
@@ -124,12 +129,18 @@ class NumPad extends StatelessWidget {
                 border: Border.all(color: Colors.grey.shade300, width: 1.5),
               ),
               child: Center(
-                child: Text(
-                  number == '.' ? '．' : number,
-                  style: TextStyle(
-                    fontSize: fontSize,
-                    fontWeight: FontWeight.w900,
-                    color: Colors.black87,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      number == '.' ? '．' : number,
+                      style: TextStyle(
+                        fontSize: fontSize,
+                        fontWeight: FontWeight.w900,
+                        color: Colors.black87,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -165,23 +176,29 @@ class NumPad extends StatelessWidget {
             child: SizedBox(
               height: height,
               child: Center(
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (icon != null) ...[
-                      Icon(icon, color: Colors.white, size: fontSize),
-                      const SizedBox(width: 4),
-                    ],
-                    Text(
-                      label,
-                      style: TextStyle(
-                        fontSize: fontSize,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                      ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (icon != null) ...[
+                          Icon(icon, color: Colors.white, size: fontSize),
+                          const SizedBox(width: 4),
+                        ],
+                        Text(
+                          label,
+                          style: TextStyle(
+                            fontSize: fontSize,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),

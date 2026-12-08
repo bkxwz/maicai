@@ -219,9 +219,11 @@ class _ImportScreenState extends State<ImportScreen> {
         backgroundColor: Colors.green,
         foregroundColor: Colors.white,
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
+      body: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const Text(
@@ -320,7 +322,7 @@ class _ImportScreenState extends State<ImportScreen> {
                 ),
               ),
 
-            const Spacer(),
+            const SizedBox(height: 16),
 
             Container(
               padding: const EdgeInsets.all(12),
@@ -343,6 +345,7 @@ class _ImportScreenState extends State<ImportScreen> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../models/record.dart';
 import '../models/vegetable.dart';
 import '../services/export_service.dart';
@@ -761,26 +762,41 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   /// 固定 3x3 九宫格（全部显示、不滑动，不足 9 个留空位）
-  Widget _buildVegetableGrid() {
+  Widget _buildVegetableGrid({
+    required double cardHeight,
+    required bool isCompactHeight,
+    required bool isCompactWidth,
+  }) {
     final slots = List<VegetableInfo?>.generate(
       9,
       (i) => i < _vegetables.length ? _vegetables[i] : null,
     );
+    final rowGap = isCompactHeight ? 4.0 : 6.0;
+    final horizontalPad = isCompactWidth ? 7.0 : 10.0;
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
+      padding: EdgeInsets.fromLTRB(
+        horizontalPad,
+        isCompactHeight ? 5 : 8,
+        horizontalPad,
+        isCompactHeight ? 4 : 6,
+      ),
       color: Colors.grey.shade100,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           for (var r = 0; r < 3; r++) ...[
-            if (r > 0) const SizedBox(height: 6),
+            if (r > 0) SizedBox(height: rowGap),
             Row(
               children: [
                 for (var c = 0; c < 3; c++)
                   slots[r * 3 + c] != null
-                      ? _buildVegetableCard(slots[r * 3 + c]!)
-                      : _buildEmptySlot(),
+                      ? _buildVegetableCard(
+                          slots[r * 3 + c]!,
+                          cardHeight: cardHeight,
+                          isCompactWidth: isCompactWidth,
+                        )
+                      : _buildEmptySlot(cardHeight: cardHeight),
               ],
             ),
           ],
@@ -789,10 +805,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _buildEmptySlot() {
+  Widget _buildEmptySlot({required double cardHeight}) {
     return Expanded(
       child: Container(
-        height: 70,
+        height: cardHeight,
         margin: const EdgeInsets.symmetric(horizontal: 3),
         decoration: BoxDecoration(
           color: Colors.grey.shade200.withOpacity(0.45),
@@ -815,280 +831,386 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
 
     final total = _dayRecord?.total ?? 0;
+    final topInset = MediaQuery.paddingOf(context).top;
 
-    return Scaffold(
-      backgroundColor: Colors.grey.shade100,
-      body: Stack(
-        children: [
-          SafeArea(
-            child: Column(
-              children: [
-                // 顶部导航 + 日期 + 当日合计
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-                  color: Colors.green,
-                  child: Column(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.light,
+        statusBarBrightness: Brightness.dark,
+        systemNavigationBarColor: Colors.grey.shade100,
+        systemNavigationBarIconBrightness: Brightness.dark,
+      ),
+      child: Scaffold(
+        backgroundColor: Colors.grey.shade100,
+        body: Stack(
+          children: [
+            SafeArea(
+              top: false,
+              bottom: true,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final contentHeight =
+                      (constraints.maxHeight - topInset).clamp(320.0, 2000.0);
+                  final isCompactHeight = contentHeight < 680;
+                  final isCompactWidth = constraints.maxWidth < 360;
+                  final cardHeight = (contentHeight * 0.094).clamp(56.0, 72.0);
+                  final headerHPadding = isCompactWidth ? 10.0 : 12.0;
+
+                  return Column(
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          _buildTitleArea(),
-                          Row(
-                            children: [
-                              _buildTopBarItem(
-                                Icons.cloud_sync_outlined,
-                                '备份',
-                                _showBackupSheet,
-                              ),
-                              const SizedBox(width: 8),
-                              _buildTopBarItem(
-                                Icons.eco_outlined,
-                                '菜品',
-                                _navigateToManageVegetables,
-                              ),
-                              const SizedBox(width: 8),
-                              _buildTopBarItem(
-                                Icons.analytics_outlined,
-                                '总收入',
-                                _navigateToHistory,
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          InkWell(
-                            onTap: _pickActiveDate,
-                            borderRadius: BorderRadius.circular(12),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: _isViewingToday
-                                    ? Colors.white.withOpacity(0.18)
-                                    : Colors.amber.shade700,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(
-                                    Icons.calendar_today,
-                                    size: 15,
-                                    color: Colors.white,
-                                  ),
-                                  const SizedBox(width: 5),
-                                  Text(
-                                    _isViewingToday
-                                        ? _formattedActiveDate
-                                        : '补记 $_formattedActiveDate',
-                                    style: const TextStyle(
-                                      fontSize: 14,
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w600,
+                      // 顶部导航 + 日期 + 当日合计（绿色背景自然延伸到状态栏）
+                      Container(
+                        width: double.infinity,
+                        padding: EdgeInsets.fromLTRB(
+                          headerHPadding,
+                          topInset + (isCompactHeight ? 5 : 8),
+                          headerHPadding,
+                          isCompactHeight ? 7 : 10,
+                        ),
+                        color: Colors.green,
+                        child: Column(
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Flexible(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerLeft,
+                                    child: _buildTitleArea(
+                                      isCompactWidth: isCompactWidth,
                                     ),
                                   ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          if (!_isViewingToday)
-                            TextButton(
-                              onPressed: _resetToToday,
-                              style: TextButton.styleFrom(
-                                foregroundColor: Colors.yellow.shade200,
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 6),
-                                minimumSize: Size.zero,
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              ),
-                              child: const Text(
-                                '回今天',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.bold,
                                 ),
-                              ),
-                            ),
-                          GestureDetector(
-                            onTap: _showDayTransactionsSheet,
-                            child: Container(
-                              padding: const EdgeInsets.fromLTRB(8, 5, 10, 5),
-                              decoration: BoxDecoration(
-                                gradient: const LinearGradient(
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                  colors: [
-                                    Color(0xFFE53935),
-                                    Color(0xFFB71C1C),
-                                  ],
-                                ),
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                  color: const Color(0xFFFFD54F),
-                                  width: 2,
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: const Color(0xFFFFB300)
-                                        .withOpacity(0.35),
-                                    blurRadius: 8,
-                                    offset: const Offset(0, 2),
-                                  ),
-                                ],
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFFFFD54F),
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: Text(
-                                      _isViewingToday ? '今日' : '当日',
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w900,
-                                        color: Color(0xFF8B0000),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    '¥${formatAmount(total)}',
-                                    style: const TextStyle(
-                                      fontSize: 21,
-                                      fontWeight: FontWeight.w900,
-                                      color: Color(0xFFFFF176),
-                                      shadows: [
-                                        Shadow(
-                                          color: Color(0x55000000),
-                                          blurRadius: 4,
-                                          offset: Offset(0, 1),
+                                SizedBox(width: isCompactWidth ? 6 : 8),
+                                Flexible(
+                                  flex: 2,
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerRight,
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        _buildTopBarItem(
+                                          Icons.cloud_sync_outlined,
+                                          '备份',
+                                          _showBackupSheet,
+                                          isCompactWidth: isCompactWidth,
+                                        ),
+                                        SizedBox(width: isCompactWidth ? 4 : 8),
+                                        _buildTopBarItem(
+                                          Icons.eco_outlined,
+                                          '菜品',
+                                          _navigateToManageVegetables,
+                                          isCompactWidth: isCompactWidth,
+                                        ),
+                                        SizedBox(width: isCompactWidth ? 4 : 8),
+                                        _buildTopBarItem(
+                                          Icons.analytics_outlined,
+                                          '总收入',
+                                          _navigateToHistory,
+                                          isCompactWidth: isCompactWidth,
                                         ),
                                       ],
                                     ),
                                   ),
-                                  const SizedBox(width: 2),
-                                  const Icon(
-                                    Icons.chevron_right,
-                                    size: 20,
-                                    color: Color(0xFFFFD54F),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-
-                // 动态菜品大卡片区
-                _buildVegetableGrid(),
-
-                // 当前输入金额显示栏
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  color: Colors.white,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              _selectedVegetable.isEmpty
-                                  ? '请先选菜：'
-                                  : '$_selectedVegetable：',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                                color: _selectedVegetable.isEmpty
-                                    ? Colors.grey.shade600
-                                    : Colors.black87,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Container(
-                              constraints: const BoxConstraints(minWidth: 110),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.green.shade50,
-                                borderRadius: BorderRadius.circular(8),
-                                border:
-                                    Border.all(color: Colors.green, width: 2),
-                              ),
-                              child: Text(
-                                '$_inputValue 元',
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w900,
-                                  color: Colors.green,
                                 ),
-                              ),
+                              ],
+                            ),
+                            SizedBox(height: isCompactHeight ? 6 : 8),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Flexible(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerLeft,
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        InkWell(
+                                          onTap: _pickActiveDate,
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                          child: Container(
+                                            padding: EdgeInsets.symmetric(
+                                              horizontal:
+                                                  isCompactWidth ? 8 : 10,
+                                              vertical:
+                                                  isCompactHeight ? 4 : 5,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: _isViewingToday
+                                                  ? Colors.white
+                                                      .withOpacity(0.18)
+                                                  : Colors.amber.shade700,
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                const Icon(
+                                                  Icons.calendar_today,
+                                                  size: 14,
+                                                  color: Colors.white,
+                                                ),
+                                                const SizedBox(width: 4),
+                                                Text(
+                                                  _isViewingToday
+                                                      ? _formattedActiveDate
+                                                      : '补记 $_formattedActiveDate',
+                                                  style: TextStyle(
+                                                    fontSize: isCompactWidth
+                                                        ? 13
+                                                        : 14,
+                                                    color: Colors.white,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                        if (!_isViewingToday) ...[
+                                          const SizedBox(width: 4),
+                                          TextButton(
+                                            onPressed: _resetToToday,
+                                            style: TextButton.styleFrom(
+                                              foregroundColor:
+                                                  Colors.yellow.shade200,
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 6,
+                                              ),
+                                              minimumSize: Size.zero,
+                                              tapTargetSize:
+                                                  MaterialTapTargetSize
+                                                      .shrinkWrap,
+                                            ),
+                                            child: const Text(
+                                              '回今天',
+                                              style: TextStyle(
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerRight,
+                                    child: GestureDetector(
+                                      onTap: _showDayTransactionsSheet,
+                                      child: Container(
+                                        padding: EdgeInsets.fromLTRB(
+                                          isCompactWidth ? 7 : 8,
+                                          isCompactHeight ? 4 : 5,
+                                          isCompactWidth ? 8 : 10,
+                                          isCompactHeight ? 4 : 5,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          gradient: const LinearGradient(
+                                            begin: Alignment.topLeft,
+                                            end: Alignment.bottomRight,
+                                            colors: [
+                                              Color(0xFFE53935),
+                                              Color(0xFFB71C1C),
+                                            ],
+                                          ),
+                                          borderRadius:
+                                              BorderRadius.circular(20),
+                                          border: Border.all(
+                                            color: const Color(0xFFFFD54F),
+                                            width: 2,
+                                          ),
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: const Color(0xFFFFB300)
+                                                  .withOpacity(0.35),
+                                              blurRadius: 8,
+                                              offset: const Offset(0, 2),
+                                            ),
+                                          ],
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 6,
+                                                vertical: 2,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xFFFFD54F),
+                                                borderRadius:
+                                                    BorderRadius.circular(10),
+                                              ),
+                                              child: Text(
+                                                _isViewingToday ? '今日' : '当日',
+                                                style: const TextStyle(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w900,
+                                                  color: Color(0xFF8B0000),
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 5),
+                                            Text(
+                                              '¥${formatAmount(total)}',
+                                              style: TextStyle(
+                                                fontSize:
+                                                    isCompactWidth ? 19 : 21,
+                                                fontWeight: FontWeight.w900,
+                                                color: const Color(0xFFFFF176),
+                                                shadows: const [
+                                                  Shadow(
+                                                    color: Color(0x55000000),
+                                                    blurRadius: 4,
+                                                    offset: Offset(0, 1),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                            const SizedBox(width: 2),
+                                            const Icon(
+                                              Icons.chevron_right,
+                                              size: 18,
+                                              color: Color(0xFFFFD54F),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
                       ),
-                      if (_selectedVegetable.isNotEmpty)
-                        TextButton(
-                          onPressed: () =>
-                              _navigateToDetail(_selectedVegetable),
-                          style: TextButton.styleFrom(
-                            foregroundColor: Colors.blue.shade700,
-                            backgroundColor: Colors.blue.shade50,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 6,
-                            ),
-                            minimumSize: Size.zero,
-                          ),
-                          child: const Text(
-                            '查明细',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
 
-                // 自适应大号数字键盘
-                Expanded(
-                  child: NumPad(
-                    onKeyTap: _onKeyTap,
-                    onBackspace: _onBackspace,
-                    onClear: _onClear,
-                    onConfirm: _onConfirm,
-                    isSubmitting: _isSaving,
-                  ),
-                ),
-              ],
+                      // 动态菜品大卡片区
+                      _buildVegetableGrid(
+                        cardHeight: cardHeight,
+                        isCompactHeight: isCompactHeight,
+                        isCompactWidth: isCompactWidth,
+                      ),
+
+                      // 当前输入金额显示栏
+                      Container(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: isCompactWidth ? 10 : 12,
+                          vertical: isCompactHeight ? 4 : 6,
+                        ),
+                        color: Colors.white,
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Text(
+                                      _selectedVegetable.isEmpty
+                                          ? '请先选菜：'
+                                          : '$_selectedVegetable：',
+                                      style: TextStyle(
+                                        fontSize: isCompactHeight ? 15 : 16,
+                                        fontWeight: FontWeight.bold,
+                                        color: _selectedVegetable.isEmpty
+                                            ? Colors.grey.shade600
+                                            : Colors.black87,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Container(
+                                      constraints: BoxConstraints(
+                                        minWidth: isCompactWidth ? 96 : 110,
+                                      ),
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: isCompactWidth ? 12 : 14,
+                                        vertical: isCompactHeight ? 3 : 5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: Colors.green.shade50,
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(
+                                          color: Colors.green,
+                                          width: 2,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        '$_inputValue 元',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontSize: isCompactHeight ? 20 : 22,
+                                          fontWeight: FontWeight.w900,
+                                          color: Colors.green,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            if (_selectedVegetable.isNotEmpty) ...[
+                              const SizedBox(width: 6),
+                              TextButton(
+                                onPressed: () =>
+                                    _navigateToDetail(_selectedVegetable),
+                                style: TextButton.styleFrom(
+                                  foregroundColor: Colors.blue.shade700,
+                                  backgroundColor: Colors.blue.shade50,
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: isCompactWidth ? 8 : 10,
+                                    vertical: isCompactHeight ? 4 : 6,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                child: const Text(
+                                  '查明细',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+
+                      // 自适应大号数字键盘
+                      Expanded(
+                        child: NumPad(
+                          onKeyTap: _onKeyTap,
+                          onBackspace: _onBackspace,
+                          onClear: _onClear,
+                          onConfirm: _onConfirm,
+                          isSubmitting: _isSaving,
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
             ),
-          ),
-          // 顶部悬浮提示栏（完全不遮挡菜品卡片、输入框与底部键盘）
-          _buildFloatingNotice(),
-        ],
+            // 顶部悬浮提示栏（完全不遮挡菜品卡片、输入框与底部键盘）
+            _buildFloatingNotice(),
+          ],
+        ),
       ),
     );
   }
@@ -1179,7 +1301,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _buildTitleArea() {
+  Widget _buildTitleArea({bool isCompactWidth = false}) {
     return ValueListenableBuilder<UpdateDownloadState>(
       valueListenable: UpdateService.downloadState,
       builder: (context, dlState, _) {
@@ -1200,19 +1322,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text(
+              Text(
                 '瓜菜宝',
                 style: TextStyle(
-                  fontSize: 20,
+                  fontSize: isCompactWidth ? 18 : 20,
                   fontWeight: FontWeight.bold,
                   color: Colors.white,
                 ),
               ),
               if (badgeText != null) ...[
-                const SizedBox(width: 6),
+                const SizedBox(width: 5),
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
+                    horizontal: 6,
                     vertical: 2,
                   ),
                   decoration: BoxDecoration(
@@ -1236,22 +1358,30 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _buildTopBarItem(IconData icon, String label, VoidCallback onTap) {
+  Widget _buildTopBarItem(
+    IconData icon,
+    String label,
+    VoidCallback onTap, {
+    bool isCompactWidth = false,
+  }) {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+        padding: EdgeInsets.symmetric(
+          horizontal: isCompactWidth ? 3 : 4,
+          vertical: 4,
+        ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: Colors.white, size: 20),
+            Icon(icon, color: Colors.white, size: isCompactWidth ? 18 : 20),
             const SizedBox(width: 3),
             Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 color: Colors.white,
-                fontSize: 14,
+                fontSize: isCompactWidth ? 13 : 14,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -1261,11 +1391,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _buildVegetableCard(VegetableInfo veg) {
+  Widget _buildVegetableCard(
+    VegetableInfo veg, {
+    required double cardHeight,
+    required bool isCompactWidth,
+  }) {
     final amount = _getVegetableAmount(veg.name);
     final count = _dayCounts[veg.name] ?? 0;
     final hasAmount = amount > 0;
     final isSelected = _selectedVegetable == veg.name;
+    final isCompactCard = cardHeight < 64;
+    final avatarSize = isCompactCard ? 22.0 : 26.0;
+    final amountBoxHeight = isCompactCard ? 24.0 : 28.0;
 
     return Expanded(
       child: GestureDetector(
@@ -1273,9 +1410,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         onLongPress: () => _navigateToDetail(veg.name),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 150),
-          height: 70,
+          height: cardHeight,
           margin: const EdgeInsets.symmetric(horizontal: 3),
-          padding: const EdgeInsets.fromLTRB(6, 5, 6, 5),
+          padding: EdgeInsets.fromLTRB(
+            isCompactWidth ? 5 : 6,
+            isCompactCard ? 4 : 5,
+            isCompactWidth ? 5 : 6,
+            isCompactCard ? 4 : 5,
+          ),
           decoration: BoxDecoration(
             color: isSelected ? Colors.green.shade50 : Colors.white,
             borderRadius: BorderRadius.circular(12),
@@ -1293,90 +1435,109 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
             ],
           ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          child: Stack(
+            clipBehavior: Clip.none,
             children: [
-              // 上半行：小图标 + 菜名 + 多笔数小标（≥2笔才显示）
-              Row(
+              Column(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  VegetableAvatar(
-                    vegetable: veg,
-                    size: 26,
-                    borderColor:
-                        isSelected ? Colors.green : Colors.grey.shade300,
-                    borderWidth: 1.5,
-                  ),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Text(
-                      veg.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: isSelected
-                            ? Colors.green.shade800
-                            : Colors.black87,
+                  // 上半行：小图标 + 菜名（角标改由右上角悬浮，不挤占窄屏菜名宽度）
+                  Row(
+                    children: [
+                      VegetableAvatar(
+                        vegetable: veg,
+                        size: avatarSize,
+                        borderColor:
+                            isSelected ? Colors.green : Colors.grey.shade300,
+                        borderWidth: 1.5,
                       ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            veg.name,
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontSize: isCompactWidth ? 13.5 : 14,
+                              fontWeight: FontWeight.bold,
+                              color: isSelected
+                                  ? Colors.green.shade800
+                                  : Colors.black87,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  // 下半行：占满整张卡片宽度的大号统一金额
+                  Container(
+                    width: double.infinity,
+                    height: amountBoxHeight,
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? Colors.green
+                          : (hasAmount
+                              ? Colors.green.shade50
+                              : Colors.grey.shade100),
+                      borderRadius: BorderRadius.circular(7),
                     ),
-                  ),
-                  if (count >= 2)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 1,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isSelected
-                            ? Colors.green.shade100
-                            : Colors.orange.shade50,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
+                    alignment: Alignment.center,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
                       child: Text(
-                        '$count笔',
+                        '${formatAmount(amount)}元',
+                        maxLines: 1,
                         style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
+                          fontSize: isCompactCard ? 15 : 16,
+                          fontWeight: FontWeight.w900,
                           color: isSelected
-                              ? Colors.green.shade800
-                              : Colors.orange.shade800,
+                              ? Colors.white
+                              : (hasAmount
+                                  ? Colors.green.shade800
+                                  : Colors.grey.shade600),
                         ),
                       ),
                     ),
+                  ),
                 ],
               ),
-              // 下半行：占满整张卡片宽度的大号统一金额
-              Container(
-                width: double.infinity,
-                height: 28,
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? Colors.green
-                      : (hasAmount
-                          ? Colors.green.shade50
-                          : Colors.grey.shade100),
-                  borderRadius: BorderRadius.circular(7),
-                ),
-                alignment: Alignment.center,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    '${formatAmount(amount)}元',
-                    maxLines: 1,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w900,
+              if (count >= 2)
+                Positioned(
+                  top: -2,
+                  right: -2,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
                       color: isSelected
-                          ? Colors.white
-                          : (hasAmount
-                              ? Colors.green.shade800
-                              : Colors.grey.shade600),
+                          ? Colors.green.shade100
+                          : Colors.orange.shade50,
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(
+                        color: isSelected
+                            ? Colors.green.shade300
+                            : Colors.orange.shade200,
+                        width: 0.8,
+                      ),
+                    ),
+                    child: Text(
+                      '$count笔',
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        height: 1.05,
+                        fontWeight: FontWeight.bold,
+                        color: isSelected
+                            ? Colors.green.shade800
+                            : Colors.orange.shade800,
+                      ),
                     ),
                   ),
                 ),
-              ),
             ],
           ),
         ),
