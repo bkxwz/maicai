@@ -438,24 +438,42 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (sheetContext) {
         return SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Center(
-                  child: Text(
-                    '数据备份与导入',
-                    style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.84,
+            ),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const SizedBox(width: 40),
+                      const Expanded(
+                        child: Text(
+                          '数据备份与导入',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 19,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.pop(sheetContext),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(height: 14),
+                  const SizedBox(height: 8),
                 // 区块 1：备份导出
                 Row(
                   children: [
@@ -648,6 +666,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ],
             ),
           ),
+          ),
         );
       },
     );
@@ -661,6 +680,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -717,15 +737,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               final timeStr =
                                   '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
                               return ListTile(
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                ),
+                                horizontalTitleGap: 10,
                                 leading: VegetableAvatar(
                                   vegetable: vegInfo,
-                                  size: 42,
+                                  size: 40,
                                 ),
-                                title: Text(
-                                  '${t.vegetable}  ${formatAmount(t.amount)} 元',
-                                  style: const TextStyle(
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.bold,
+                                title: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerLeft,
+                                  child: Text(
+                                    '${t.vegetable}  ${formatAmount(t.amount)}元',
+                                    maxLines: 1,
+                                    style: const TextStyle(
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.bold,
+                                    ),
                                   ),
                                 ),
                                 subtitle: Text(timeStr),
@@ -1401,7 +1430,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final hasAmount = amount > 0;
     final isSelected = _selectedVegetable == veg.name;
     final isCompactCard = cardHeight < 64;
-    final avatarSize = isCompactCard ? 22.0 : 26.0;
+    final avatarSize =
+        (isCompactWidth && count >= 2) ? 20.0 : (isCompactCard ? 22.0 : 26.0);
     final amountBoxHeight = isCompactCard ? 24.0 : 28.0;
 
     return Expanded(
@@ -1435,109 +1465,107 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
             ],
           ),
-          child: Stack(
-            clipBehavior: Clip.none,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Column(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              // 上半行：小图标 + 菜名 + 紧凑多笔角标（行内物理隔离，绝不遮挡菜名）
+              Row(
                 children: [
-                  // 上半行：小图标 + 菜名（角标改由右上角悬浮，不挤占窄屏菜名宽度）
-                  Row(
-                    children: [
-                      VegetableAvatar(
-                        vegetable: veg,
-                        size: avatarSize,
-                        borderColor:
-                            isSelected ? Colors.green : Colors.grey.shade300,
-                        borderWidth: 1.5,
+                  VegetableAvatar(
+                    vegetable: veg,
+                    size: avatarSize,
+                    borderColor:
+                        isSelected ? Colors.green : Colors.grey.shade300,
+                    borderWidth: 1.5,
+                  ),
+                  SizedBox(width: isCompactWidth ? 3 : 4),
+                  Expanded(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        veg.name,
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: isCompactWidth ? 13.5 : 14,
+                          fontWeight: FontWeight.bold,
+                          color: isSelected
+                              ? Colors.green.shade800
+                              : Colors.black87,
+                        ),
                       ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            veg.name,
-                            maxLines: 1,
-                            style: TextStyle(
-                              fontSize: isCompactWidth ? 13.5 : 14,
-                              fontWeight: FontWeight.bold,
-                              color: isSelected
-                                  ? Colors.green.shade800
-                                  : Colors.black87,
-                            ),
+                    ),
+                  ),
+                  if (count >= 2) ...[
+                    const SizedBox(width: 2),
+                    MediaQuery(
+                      data: MediaQuery.of(context).copyWith(
+                        textScaler: TextScaler.noScaling,
+                      ),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 3.5,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? Colors.green.shade100
+                              : Colors.orange.shade50,
+                          borderRadius: BorderRadius.circular(5),
+                          border: Border.all(
+                            color: isSelected
+                                ? Colors.green.shade300
+                                : Colors.orange.shade200,
+                            width: 0.8,
+                          ),
+                        ),
+                        child: Text(
+                          '$count笔',
+                          style: TextStyle(
+                            fontSize: 10,
+                            height: 1.1,
+                            fontWeight: FontWeight.bold,
+                            color: isSelected
+                                ? Colors.green.shade800
+                                : Colors.orange.shade800,
                           ),
                         ),
                       ),
-                    ],
-                  ),
-                  // 下半行：占满整张卡片宽度的大号统一金额
-                  Container(
-                    width: double.infinity,
-                    height: amountBoxHeight,
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? Colors.green
-                          : (hasAmount
-                              ? Colors.green.shade50
-                              : Colors.grey.shade100),
-                      borderRadius: BorderRadius.circular(7),
                     ),
-                    alignment: Alignment.center,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        '${formatAmount(amount)}元',
-                        maxLines: 1,
-                        style: TextStyle(
-                          fontSize: isCompactCard ? 15 : 16,
-                          fontWeight: FontWeight.w900,
-                          color: isSelected
-                              ? Colors.white
-                              : (hasAmount
-                                  ? Colors.green.shade800
-                                  : Colors.grey.shade600),
-                        ),
-                      ),
-                    ),
-                  ),
+                  ],
                 ],
               ),
-              if (count >= 2)
-                Positioned(
-                  top: -2,
-                  right: -2,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 1,
-                    ),
-                    decoration: BoxDecoration(
+              // 下半行：占满整张卡片宽度的大号统一金额
+              Container(
+                width: double.infinity,
+                height: amountBoxHeight,
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? Colors.green
+                      : (hasAmount
+                          ? Colors.green.shade50
+                          : Colors.grey.shade100),
+                  borderRadius: BorderRadius.circular(7),
+                ),
+                alignment: Alignment.center,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '${formatAmount(amount)}元',
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: isCompactCard ? 15 : 16,
+                      fontWeight: FontWeight.w900,
                       color: isSelected
-                          ? Colors.green.shade100
-                          : Colors.orange.shade50,
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(
-                        color: isSelected
-                            ? Colors.green.shade300
-                            : Colors.orange.shade200,
-                        width: 0.8,
-                      ),
-                    ),
-                    child: Text(
-                      '$count笔',
-                      style: TextStyle(
-                        fontSize: 9.5,
-                        height: 1.05,
-                        fontWeight: FontWeight.bold,
-                        color: isSelected
-                            ? Colors.green.shade800
-                            : Colors.orange.shade800,
-                      ),
+                          ? Colors.white
+                          : (hasAmount
+                              ? Colors.green.shade800
+                              : Colors.grey.shade600),
                     ),
                   ),
                 ),
+              ),
             ],
           ),
         ),
