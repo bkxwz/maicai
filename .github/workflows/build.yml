@@ -88,34 +88,86 @@ jobs:
           APK_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${APK_FILENAME}"
 
           NOTES_FILE="release_notes.txt"
-          printf '%s\n' \
-            "瓜菜宝 ${TAG} 正式版发布" \
-            "" \
-            "- 支持应用内检测 GitHub 新版本 APK（国内直连加速）" \
-            "- 支持下载进度展示、后台升级与多线路重试" \
-            "- 自动校验安装包并调起系统安装" \
-            "" \
-            "MD5: ${APK_MD5}" > "$NOTES_FILE"
-
           MANIFEST_FILE="build/app/outputs/flutter-apk/version.json"
-          python3 - "$TAG" "$APK_FILENAME" "$APK_URL" "$APK_SIZE" "$NOTES_FILE" "$MANIFEST_FILE" <<'PY'
-          import json, sys, datetime
-          tag, name, url, size, notes_path, out_path = sys.argv[1:7]
-          with open(notes_path, 'r', encoding='utf-8') as f:
-              body = f.read()
+          PREV_TAG=$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)
+
+          python3 - "$TAG" "$PREV_TAG" "${GITHUB_REPOSITORY}" "$APK_FILENAME" "$APK_URL" "$APK_SIZE" "$APK_MD5" "$NOTES_FILE" "$MANIFEST_FILE" <<'PY'
+          import datetime
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+
+          tag, prev_tag, repo, name, url, size, md5, notes_path, out_path = sys.argv[1:10]
+
+          def extract_changelog_section(changelog_path: str, version_tag: str) -> str:
+              if not os.path.exists(changelog_path):
+                  return ""
+              with open(changelog_path, "r", encoding="utf-8") as f:
+                  lines = f.readlines()
+
+              bare = version_tag.lstrip("v")
+              heading_re = re.compile(
+                  r"^##\s+\[?v?" + re.escape(bare) + r"\]?(?:\s|$|-)"
+              )
+              collecting = False
+              collected = []
+              for line in lines:
+                  if heading_re.match(line):
+                      collecting = True
+                      continue
+                  if collecting and line.startswith("## "):
+                      break
+                  if collecting:
+                      collected.append(line)
+              return "".join(collected).strip()
+
+          def fallback_git_log(prev_t: str, cur_t: str) -> str:
+              rev_range = f"{prev_t}..{cur_t}" if prev_t else cur_t
+              try:
+                  out = subprocess.check_output(
+                      ["git", "log", rev_range, "--no-merges", "--pretty=format:- %s"],
+                      text=True,
+                      stderr=subprocess.DEVNULL,
+                  ).strip()
+                  return out
+              except Exception:
+                  return ""
+
+          section = extract_changelog_section("CHANGELOG.md", tag)
+          if not section:
+              section = fallback_git_log(prev_tag, tag) or "- 常规功能优化与问题修复"
+
+          app_body_lines = [
+              f"瓜菜宝 {tag} 正式版发布",
+              "",
+              section,
+              "",
+              f"MD5: {md5}",
+          ]
+          app_body = "\n".join(app_body_lines).strip() + "\n"
+
+          release_body = app_body
+          if prev_tag:
+              release_body += f"\n**完整提交对比**: https://github.com/{repo}/compare/{prev_tag}...{tag}\n"
+
+          with open(notes_path, "w", encoding="utf-8") as f:
+              f.write(release_body)
+
           data = {
-              'tag_name': tag,
-              'body': body,
-              'published_at': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
-              'assets': [
+              "tag_name": tag,
+              "body": app_body,
+              "published_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "assets": [
                   {
-                      'name': name,
-                      'size': int(size),
-                      'browser_download_url': url,
+                      "name": name,
+                      "size": int(size),
+                      "browser_download_url": url,
                   }
               ],
           }
-          with open(out_path, 'w', encoding='utf-8') as f:
+          with open(out_path, "w", encoding="utf-8") as f:
               json.dump(data, f, ensure_ascii=False, indent=2)
           PY
 
