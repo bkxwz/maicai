@@ -118,16 +118,12 @@ class NumPad extends StatelessWidget {
         child: Material(
           color: Colors.white,
           borderRadius: BorderRadius.circular(14),
-          elevation: 2,
+          elevation: 0,
           child: InkWell(
             borderRadius: BorderRadius.circular(14),
             onTap: () => onKeyTap(number),
-            child: Container(
+            child: SizedBox(
               height: height,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: Colors.grey.shade300, width: 1.5),
-              ),
               child: Center(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -168,7 +164,7 @@ class NumPad extends StatelessWidget {
         child: Material(
           color: color,
           borderRadius: BorderRadius.circular(14),
-          elevation: 2,
+          elevation: 0,
           child: InkWell(
             borderRadius: BorderRadius.circular(14),
             onTap: onTap,

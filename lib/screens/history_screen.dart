@@ -45,8 +45,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
   double _periodTotal = 0;
   int _periodTxCount = 0;
   String _periodTitle = '';
-  String? _comparisonText;
-  bool _comparisonIsUp = true;
 
   @override
   void initState() {
@@ -113,26 +111,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
     }
   }
 
-  int _sumCentsInRange(DateTime start, DateTime end) {
-    final startKey = formatDateKey(start);
-    final endKey = formatDateKey(end);
-    var cents = 0;
-    for (final t in _allTransactions) {
-      if (t.date.compareTo(startKey) >= 0 && t.date.compareTo(endKey) <= 0) {
-        cents += amountToCents(t.amount);
-      }
-    }
-    return cents;
-  }
-
   void _recomputeForPeriod() {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
 
     List<Transaction> filteredTx;
     String title;
-    String? comparisonText;
-    var comparisonIsUp = true;
 
     if (_granularity == _IncomeGranularity.all) {
       filteredTx = _allTransactions;
@@ -172,37 +156,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
         case _IncomeGranularity.all:
           title = '全部历史';
           break;
-      }
-
-      // 计算大白话环比（与紧邻上一期对比）
-      if (_granularity == _IncomeGranularity.week ||
-          _granularity == _IncomeGranularity.month ||
-          _granularity == _IncomeGranularity.year) {
-        final (prevStart, prevEnd) =
-            _computeBounds(_granularity, _periodOffset - 1);
-        final prevCents = _sumCentsInRange(prevStart, prevEnd);
-        if (prevCents > 0) {
-          var currCents = 0;
-          for (final t in filteredTx) {
-            currCents += amountToCents(t.amount);
-          }
-          final diffCents = currCents - prevCents;
-          final prevUnit = _granularity == _IncomeGranularity.week
-              ? '前一周'
-              : (_granularity == _IncomeGranularity.month ? '上个月' : '前一年');
-          if (diffCents > 0) {
-            comparisonIsUp = true;
-            comparisonText =
-                '比$prevUnit多卖 ${formatAmount(centsToAmount(diffCents))} 元 ↑';
-          } else if (diffCents < 0) {
-            comparisonIsUp = false;
-            comparisonText =
-                '比$prevUnit少卖 ${formatAmount(centsToAmount(-diffCents))} 元 ↓';
-          } else {
-            comparisonIsUp = true;
-            comparisonText = '与$prevUnit持平';
-          }
-        }
       }
     }
 
@@ -260,8 +213,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
       _vegetableStats = stats;
       _filteredRecords = records;
       _periodTitle = title;
-      _comparisonText = comparisonText;
-      _comparisonIsUp = comparisonIsUp;
       _isLoading = false;
     });
   }
@@ -787,31 +738,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                      if (_comparisonText != null) ...[
-                        const SizedBox(height: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: _comparisonIsUp
-                                ? const Color(0xFFFFD54F)
-                                : Colors.black.withOpacity(0.28),
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: Text(
-                            _comparisonText!,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.bold,
-                              color: _comparisonIsUp
-                                  ? const Color(0xFF8B0000)
-                                  : const Color(0xFFFFE082),
-                            ),
-                          ),
-                        ),
-                      ],
                     ],
                   ),
                 ),
@@ -958,49 +884,71 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      // 上行：菜名 + 右侧总额（独立占行，避免大额数字与笔数重叠）
                       Row(
                         children: [
-                          Text(
-                            stat.info.name,
-                            style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.black87,
+                          Expanded(
+                            flex: 2,
+                            child: Text(
+                              stat.info.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.black87,
+                              ),
                             ),
                           ),
                           const SizedBox(width: 8),
-                          Text(
-                            '${stat.count} 笔',
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: Colors.grey.shade600,
+                          Flexible(
+                            flex: 3,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerRight,
+                              child: Text(
+                                '${formatAmount(stat.amount)} 元',
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w900,
+                                  color: Colors.green.shade700,
+                                ),
+                              ),
                             ),
                           ),
                         ],
                       ),
                       const SizedBox(height: 6),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(4),
-                        child: LinearProgressIndicator(
-                          value: ratio,
-                          minHeight: 7,
-                          backgroundColor: Colors.grey.shade200,
-                          color: Colors.green,
-                        ),
+                      // 下行：占比进度条 + 右侧笔数，与金额物理分行永不重叠
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(4),
+                              child: LinearProgressIndicator(
+                                value: ratio,
+                                minHeight: 7,
+                                backgroundColor: Colors.grey.shade200,
+                                color: Colors.green,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            '${stat.count} 笔',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: Colors.grey.shade600,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(width: 12),
-                Text(
-                  '${formatAmount(stat.amount)} 元',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w900,
-                    color: Colors.green.shade700,
-                  ),
-                ),
-                const SizedBox(width: 2),
+                const SizedBox(width: 4),
                 Icon(Icons.chevron_right, color: Colors.grey.shade400),
               ],
             ),
