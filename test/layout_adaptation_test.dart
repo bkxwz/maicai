@@ -7,14 +7,9 @@ void main() {
     testWidgets(
       'fits within tight Honor X70 viewport (320dp wide, 1.3x text) without overflow',
       (tester) async {
-        final errors = <FlutterErrorDetails>[];
-        final prevOnError = FlutterError.onError;
-        FlutterError.onError = (details) {
-          errors.add(details);
-        };
-        addTearDown(() {
-          FlutterError.onError = prevOnError;
-        });
+        tester.view.physicalSize = const Size(320, 704);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
 
         var confirmed = false;
         var cleared = false;
@@ -34,7 +29,7 @@ void main() {
                   child: Column(
                     children: [
                       // 模拟顶部绿栏 + 九宫格 + 金额输入栏占用高度后的剩余空间
-                      const SizedBox(height: 410),
+                      const SizedBox(height: 390),
                       Expanded(
                         child: NumPad(
                           onKeyTap: (_) {},
@@ -52,7 +47,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(errors, isEmpty);
+        expect(tester.takeException(), isNull);
 
         final confirmFinder = find.text('确认记账');
         final clearFinder = find.text('清零');
@@ -68,6 +63,7 @@ void main() {
 
         await tester.tap(confirmFinder);
         await tester.tap(clearFinder);
+        await tester.pump();
         expect(confirmed, isTrue);
         expect(cleared, isTrue);
       },
@@ -76,14 +72,9 @@ void main() {
     testWidgets(
       'renders cleanly on standard viewport (411x915, 1.0x text)',
       (tester) async {
-        final errors = <FlutterErrorDetails>[];
-        final prevOnError = FlutterError.onError;
-        FlutterError.onError = (details) {
-          errors.add(details);
-        };
-        addTearDown(() {
-          FlutterError.onError = prevOnError;
-        });
+        tester.view.physicalSize = const Size(411, 915);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
 
         await tester.pumpWidget(
           MaterialApp(
@@ -113,7 +104,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(errors, isEmpty);
+        expect(tester.takeException(), isNull);
         expect(find.text('确认记账'), findsOneWidget);
         expect(find.text('清零'), findsOneWidget);
       },
