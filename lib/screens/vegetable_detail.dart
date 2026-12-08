@@ -292,8 +292,20 @@ class _VegetableDetailScreenState extends State<VegetableDetailScreen> {
                   onPressed: () {
                     final parsed = double.tryParse(amountController.text.trim());
                     if (parsed == null || parsed <= 0) {
+                      SoundService.playError();
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(content: Text('请输入大于 0 的有效金额')),
+                      );
+                      return;
+                    }
+                    if (isSingleAmountExceeded(parsed)) {
+                      SoundService.playError();
+                      amountController.clear();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('数据错误，请重新输入'),
+                          backgroundColor: Colors.orange,
+                        ),
                       );
                       return;
                     }

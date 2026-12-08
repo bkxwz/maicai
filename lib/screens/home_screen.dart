@@ -316,6 +316,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       return;
     }
 
+    if (isSingleAmountExceeded(amount)) {
+      SoundService.playError();
+      setState(() {
+        _inputValue = '0';
+      });
+      _showFloatingNotice(
+        message: '数据错误，请重新输入',
+        isWarning: true,
+        duration: const Duration(milliseconds: 1800),
+      );
+      return;
+    }
+
     SoundService.playConfirm();
     _saveAmount(_selectedVegetable, amount);
   }
