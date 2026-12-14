@@ -336,7 +336,7 @@ class _ImportScreenState extends State<ImportScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      '提示：微信里收到的 .json 备份文件可直接用“选择 JSON 文件导入”，文本备份可直接“一键从剪贴板导入”。',
+                      '提示：保存到手机「下载/瓜菜宝」或微信里收到的 .json 备份文件，均可直接用“选择 JSON 文件导入”；文本备份可直接“一键从剪贴板导入”。',
                       style: TextStyle(fontSize: 13, color: Colors.blue.shade700),
                     ),
                   ),

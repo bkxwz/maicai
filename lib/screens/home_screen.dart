@@ -447,6 +447,143 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     await _loadData();
   }
 
+  String _cleanErrorMessage(Object error) {
+    final text = error.toString();
+    const prefix = 'Exception: ';
+    return text.startsWith(prefix) ? text.substring(prefix.length) : text;
+  }
+
+  Future<void> _saveJsonToPhoneStorage() async {
+    try {
+      final result = await ExportService.saveJsonToPhoneStorage();
+      if (!mounted) return;
+      if (result == null) {
+        _showFloatingNotice(
+          message: '已取消保存',
+          duration: const Duration(milliseconds: 1300),
+        );
+        return;
+      }
+
+      SoundService.playSuccess();
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) {
+          final hintText = result.savedToDownloads
+              ? '可在手机「文件管理」→「下载」→「瓜菜宝」中查看，换新手机时也可通过“导入备份数据 → 选择 JSON 文件导入”直接恢复。'
+              : '可在刚选择的文件夹中查看，换新手机时也可通过“导入备份数据 → 选择 JSON 文件导入”直接恢复。';
+          return AlertDialog(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+            ),
+            title: Row(
+              children: [
+                Icon(
+                  Icons.check_circle_rounded,
+                  color: Colors.green.shade700,
+                  size: 28,
+                ),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    '账本已保存到手机',
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    '共导出 ${result.recordCount} 条记账记录（JSON 格式）。',
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.green.shade50,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: Colors.green.shade200),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '保存位置：',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.green.shade800,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        SelectableText(
+                          result.displayPath,
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: Colors.green.shade900,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    hintText,
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: Colors.grey.shade700,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.green,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: const Text(
+                    '知道了',
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      );
+    } catch (e) {
+      if (!mounted) return;
+      SoundService.playError();
+      _showFloatingNotice(
+        message: '保存失败：${_cleanErrorMessage(e)}',
+        isWarning: true,
+        duration: const Duration(milliseconds: 2200),
+      );
+    }
+  }
+
   Future<void> _showBackupSheet() async {
     await showModalBottomSheet<void>(
       context: context,
@@ -494,7 +631,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         color: Colors.green.shade700, size: 18),
                     const SizedBox(width: 6),
                     Text(
-                      '备份导出（保存到别处）',
+                      '备份导出（保存到手机或别处）',
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
@@ -537,6 +674,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               isWarning: true,
                             );
                           }
+                        },
+                      ),
+                      Divider(height: 1, color: Colors.green.shade200),
+                      ListTile(
+                        leading: Icon(Icons.save_alt_rounded,
+                            color: Colors.green.shade700),
+                        title: const Text(
+                          '保存到手机存储（JSON）',
+                          style: TextStyle(
+                              fontSize: 16, fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: const Text('导出完整账本文件到手机“下载/瓜菜宝”文件夹'),
+                        onTap: () {
+                          Navigator.pop(sheetContext);
+                          _saveJsonToPhoneStorage();
                         },
                       ),
                       Divider(height: 1, color: Colors.green.shade200),
